@@ -24,7 +24,7 @@
 class GameScene extends Phaser.Scene {
   constructor() {
     super('GameScene');
-    this.JUMP_V = -600; // Jumped a bit higher to clear gaps
+    this.JUMP_V = -600; // Balanced jump
     this.COYOTE = 100;
     this.BUFFER = 120;
     this.CUT_MULT = 0.45;
@@ -33,7 +33,7 @@ class GameScene extends Phaser.Scene {
     this.isDead = false;
     this.score = 0;
     this.coinCount = 0;
-    this.baseSpeed = 250; // Fast!
+    this.baseSpeed = 250; 
     this.spawnPoint = { x: 100, y: 450 };
   }
 
@@ -78,6 +78,11 @@ class GameScene extends Phaser.Scene {
     this.physics.add.existing(pBody);
     this.player = pBody;
     this.player.body.setCollideWorldBounds(true);
+    // INSTANT DEATH if you fall off the bottom of the screen
+    this.player.body.onWorldBounds = true;
+    this.physics.world.on('worldbounds', () => {
+        if (this.player.y > 550) this.die(); // Fall into hole
+    });
     
     this.playerSprite = this.add.sprite(this.spawnPoint.x, this.spawnPoint.y, 'player_clean');
     const scale = 120 / this.playerSprite.height;
@@ -94,56 +99,57 @@ class GameScene extends Phaser.Scene {
     this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
 
     // Camera
-    this.physics.world.setBounds(0, 0, 5000, 600); // Long world
+    this.physics.world.setBounds(0, 0, 5000, 600); 
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
     this.cameras.main.setBounds(0, 0, 5000, 600);
 
-    // --- BUILD THE BRUTAL LEVEL ---
-    // Start ground
-    this.addPlatform(200, 580, 400, 60); 
+    // ==========================================
+    // --- THE REAL BRUTAL LEVEL (WITH HOLES) ---
+    // ==========================================
     
-    // First gap
-    this.addHazardSpikes(550, 540, 50); // Spikes in the gap
+    // Start Ground
+    this.addPlatform(250, 580, 500, 60); 
     
-    // Platform with bait coin
-    this.addPlatform(750, 580, 200, 60);
-    this.addCoin(750, 450); // Bait coin
+    // --- HOLE 1 (Gap: 150px) ---
+    // Bait coin over the hole
+    this.addCoin(500, 450); 
     
-    // Floating Saw
-    this.addSaw(900, 450); // Must duck/jump under or over
+    // Landing Platform
+    this.addPlatform(700, 580, 300, 60);
+    this.addSaw(800, 540); // Immediate saw trap on landing!
     
-    // Gap
-    this.addHazardSpikes(1000, 540, 150);
+    // --- HOLE 2 (Gap: 150px) ---
+    this.addPlatform(1100, 580, 200, 60);
+    this.addHazardSpikes(1050, 540, 40); // Spikes on the edge
     
-    // Higher platform
-    this.addPlatform(1150, 480, 300, 60);
-    this.addCoin(1100, 350);
-    this.addCoin(1200, 350);
-    this.addCoin(1300, 350);
+    // High platform in the middle of the gap
+    this.addPlatform(1350, 450, 150, 30);
+    this.addCoin(1350, 350);
     
-    // Wall of Saw
-    this.addSaw(1400, 480); // Blocks the path
+    // Landing Platform
+    this.addPlatform(1550, 580, 400, 60);
+    this.addSaw(1450, 540); // Saw in the gap
+    this.addSaw(1650, 540); 
     
-    // Lower ground
-    this.addPlatform(1600, 580, 300, 60);
-    this.addHazardSpikes(1550, 540, 50);
+    // --- HOLE 3 (The Impossible Jump) ---
+    // Bait Coins leading to death
+    this.addCoin(1850, 400);
+    this.addCoin(1950, 400);
+    this.addCoin(2050, 400);
     
-    // Tricky floating coins over a pit
-    this.addCoin(1800, 400);
-    this.addCoin(1900, 350);
-    this.addCoin(2000, 400);
-    this.addHazardSpikes(1900, 540, 200); // Huge spike pit
+    // Landing Platform
+    this.addPlatform(2200, 580, 600, 60);
+    this.addHazardSpikes(2250, 540, 120); // Spikes right where you land
     
-    // Safe landing
-    this.addPlatform(2200, 580, 400, 60);
-    this.addSaw(2300, 520); // Saw on the ground
-    this.addSaw(2400, 520); // Saw on the ground
+    // --- HOLE 4 (Double Jump Gap) ---
+    this.addPlatform(2700, 480, 100, 30); // Tiny stepping stone
+    this.addPlatform(3000, 580, 1000, 60); // Final stretch
     
-    // Final stretch
-    this.addPlatform(2800, 580, 1000, 60);
-    this.addHazardSpikes(2900, 540, 100);
-    this.addHazardSpikes(3100, 540, 100);
-    this.addHazardSpikes(3300, 540, 100);
+    // Final Gauntlet
+    this.addSaw(3200, 540);
+    this.addHazardSpikes(3400, 540, 80);
+    this.addSaw(3600, 540);
+    this.addHazardSpikes(3800, 540, 120);
 
     // Controls
     this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
@@ -161,7 +167,6 @@ class GameScene extends Phaser.Scene {
     this.trailEmitter = this.add.particles(0, 0, 'player_clean', { speed: { min: 10, max: 50 }, angle: { min: 160, max: 200 }, scale: { start: 0.3, end: 0 }, alpha: { start: 0.4, end: 0 }, lifespan: 200, quantity: 1, tint: 0x00d4ff }).setDepth(4);
   }
 
-  // Helper functions for level building
   addPlatform(x, y, w, h) {
     const p = this.add.tileSprite(x, y, w, h, 'platform');
     this.platforms.add(p);
@@ -171,17 +176,19 @@ class GameScene extends Phaser.Scene {
     const saw = this.add.sprite(x, y, 'saw');
     saw.setScale(50 / saw.height); 
     this.physics.add.existing(saw, true);
+    saw.body.setSize(saw.width * 0.7, saw.height * 0.7); // Fair hitbox
     this.hazards.add(saw);
     this.tweens.add({ targets: saw, angle: 360, duration: 1500, repeat: -1, ease: 'Linear' });
   }
   
   addHazardSpikes(x, y, width) {
-    // Scale spikes to cover the width
     const count = Math.ceil(width / 40); 
     for(let i=0; i<count; i++) {
         const spike = this.add.sprite(x + (i*40), y, 'spikes');
         spike.setScale(40 / spike.height); 
         this.physics.add.existing(spike, true);
+        spike.body.setSize(spike.width * 0.6, spike.height * 0.6);
+        spike.body.setOffset(10, 10);
         this.hazards.add(spike);
     }
   }
@@ -204,8 +211,8 @@ class GameScene extends Phaser.Scene {
     if (this.isDead) return;
     const body = this.player.body;
 
-    // Dynamic Speed: Speeds up the further you go!
-    let currentSpeed = this.baseSpeed + (this.player.x / 100); 
+    // Dynamic Speed
+    let currentSpeed = this.baseSpeed + (this.player.x / 150); 
     
     if (body.blocked.down) { 
         body.setVelocityX(currentSpeed); 
@@ -250,7 +257,7 @@ class GameScene extends Phaser.Scene {
     this.dustEmitter.emitParticleAt(this.player.x, this.player.y, 25);
     this.player.body.setVelocity(0, 0);
     
-    // 0.2s Respawn logic from spec
+    // 0.2s Respawn logic
     this.time.delayedCall(200, () => {
       this.scene.restart();
     });
