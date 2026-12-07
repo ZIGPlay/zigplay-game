@@ -6,19 +6,22 @@
 <title>ZIGPlay</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  /* Changed body to use 100dvh for mobile browsers to fill the screen perfectly */
-  body { 
+  /* Force html and body to take up the full screen */
+  html, body { 
+    width: 100%; 
+    height: 100%; 
     background: #0f0f1a; 
+    overflow: hidden; 
+    font-family: monospace; 
+    touch-action: none; 
+  }
+  #game-container { 
+    width: 100vw; 
+    height: 100vh; 
     display: flex; 
     justify-content: center; 
     align-items: center; 
-    height: 100dvh; 
-    width: 100vw;
-    overflow: hidden; 
-    font-family: monospace; 
-    touch-action: none; /* Prevents mobile scrolling while playing */
   }
-  #game-container { width: 100%; height: 100%; display: flex; justify-content: center; align-items: center; }
   canvas { display: block; }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
@@ -73,21 +76,21 @@ class GameScene extends Phaser.Scene {
     this.bgFar = this.add.tileSprite(0, 300, 800, 600, 'bg_far').setOrigin(0, 0.5).setScrollFactor(0.1).setDepth(-2);
     this.bgNear = this.add.tileSprite(0, 350, 800, 600, 'bg_near').setOrigin(0, 0.5).setScrollFactor(0.3).setDepth(-1);
 
-    // --- PLATFORMS (Made them thicker: height 60) ---
+    // --- PLATFORMS ---
     this.platforms = this.physics.add.staticGroup();
     const addPlatform = (x, y, w, h) => {
       const p = this.add.tileSprite(x, y, w, h, 'platform');
       this.platforms.add(p);
     };
     
-    addPlatform(800, 580, 2000, 60); // Ground
+    addPlatform(800, 580, 2000, 60); 
     addPlatform(400, 450, 150, 30);
     addPlatform(700, 350, 150, 30);
     addPlatform(1000, 480, 200, 30);
     addPlatform(1300, 300, 150, 30);
     addPlatform(1600, 450, 200, 30);
 
-    // --- PLAYER (Made targetHeight 120 so it's bigger on mobile) ---
+    // --- PLAYER ---
     const pBody = this.add.rectangle(this.spawnPoint.x, this.spawnPoint.y, 40, 70, 0x000000, 0);
     this.physics.add.existing(pBody);
     this.player = pBody;
@@ -143,11 +146,11 @@ class GameScene extends Phaser.Scene {
     
     this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
 
-    // --- CONTROLS (Fixed Mobile Jump) ---
+    // --- CONTROLS (Fixing Mobile Jump) ---
     this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     
-    // This listens for a tap on the screen AND a mouse click
-    this.input.on('pointerdown', () => { 
+    // Listen for touch and mouse
+    this.input.on('pointerdown', (pointer, currentlyOver) => { 
         this.lastJumpPress = this.time.now; 
     });
 
@@ -183,7 +186,6 @@ class GameScene extends Phaser.Scene {
     if (body.blocked.down) { body.setVelocityX(200); }
     if (body.blocked.down) this.lastGrounded = time;
     
-    // Check both keyboard and touch inputs
     if (Phaser.Input.Keyboard.JustDown(this.jumpKey)) {
         this.lastJumpPress = time;
     }
@@ -239,10 +241,8 @@ const config = {
   height: 600,
   backgroundColor: '#1a1a2e',
   scale: { 
-    mode: Phaser.Scale.FIT, 
-    autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: 800,
-    height: 600
+    mode: Phaser.Scale.ENVELOP, // This forces the game to fill the screen completely
+    autoCenter: Phaser.Scale.CENTER_BOTH
   },
   physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 1200 }, debug: false } },
   scene: [GameScene]
