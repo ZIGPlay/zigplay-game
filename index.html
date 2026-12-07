@@ -30,15 +30,15 @@ class GameScene extends Phaser.Scene {
   }
 
   preload() {
-    // Load ALL of your actual images!
-    this.load.image('player', 'player.png');
-    this.load.image('coin', 'coin.png');
-    this.load.image('saw', 'saw_blade.png');
-    this.load.image('spikes', 'spikes.png');
-    this.load.image('platform', 'platform_tile.png');
-    this.load.image('bg_sky', 'bg_sky.png');
-    this.load.image('bg_far', 'bg_city_far.png');
-    this.load.image('bg_near', 'bg_city_near.png');
+    // Load ALL of your actual images from the assets folder!
+    this.load.image('player', 'assets/player.png');
+    this.load.image('coin', 'assets/coin.png');
+    this.load.image('saw', 'assets/saw_blade.png');
+    this.load.image('spikes', 'assets/spikes.png');
+    this.load.image('platform', 'assets/platform_tile.png');
+    this.load.image('bg_sky', 'assets/bg_sky.png');
+    this.load.image('bg_far', 'assets/bg_city_far.png');
+    this.load.image('bg_near', 'assets/bg_city_near.png');
   }
 
   create() {
@@ -222,7 +222,7 @@ const config = {
   height: 600,
   backgroundColor: '#1a1a2e',
   scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 1200 }, debug: false } },
+  physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 1200 }, debug: false } }, // Debug is now FALSE
   scene: [GameScene]
 };
 new Phaser.Game(config);
