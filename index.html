@@ -7,24 +7,12 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { 
-    width: 100%; 
-    height: 100%; 
-    background: #0f0f1a; 
-    overflow: hidden; 
-    font-family: monospace; 
-    touch-action: none; 
-    -webkit-user-select: none;
-    user-select: none;
+    width: 100%; height: 100%; background: #0f0f1a; overflow: hidden; 
+    font-family: monospace; touch-action: none; -webkit-user-select: none; user-select: none;
   }
   #game-container { 
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100vw; 
-    height: 100dvh; 
-    display: flex; 
-    justify-content: center; 
-    align-items: center; 
+    position: absolute; top: 0; left: 0; width: 100vw; height: 100dvh; 
+    display: flex; justify-content: center; align-items: center; 
   }
   canvas { display: block; }
 </style>
@@ -36,7 +24,7 @@
 class GameScene extends Phaser.Scene {
   constructor() {
     super('GameScene');
-    this.JUMP_V = -550;
+    this.JUMP_V = -600; // Jumped a bit higher to clear gaps
     this.COYOTE = 100;
     this.BUFFER = 120;
     this.CUT_MULT = 0.45;
@@ -45,7 +33,8 @@ class GameScene extends Phaser.Scene {
     this.isDead = false;
     this.score = 0;
     this.coinCount = 0;
-    this.spawnPoint = { x: 150, y: 450 };
+    this.baseSpeed = 250; // Fast!
+    this.spawnPoint = { x: 100, y: 450 };
   }
 
   preload() {
@@ -57,17 +46,14 @@ class GameScene extends Phaser.Scene {
     this.load.image('bg_sky', 'assets/bg_sky.png');
     this.load.image('bg_far', 'assets/bg_city_far.png');
     this.load.image('bg_near', 'assets/bg_city_near.png');
-    // ADDED: Load the Gift Box for the finish line
-    this.load.image('giftbox', 'assets/ui_giftbox.png');
   }
 
   create() {
     this.isDead = false;
     this.score = 0;
     this.coinCount = 0;
-    this.spawnPoint = { x: 150, y: 450 };
-
-    // --- AUTO-TRANSPARENT BACKGROUND FOR PLAYER ---
+    
+    // Auto-transparent background
     const originalTexture = this.textures.get('player').getSourceImage();
     const canvas = document.createElement('canvas');
     canvas.width = originalTexture.width;
@@ -82,128 +68,130 @@ class GameScene extends Phaser.Scene {
     ctx.putImageData(imageData, 0, 0);
     this.textures.addCanvas('player_clean', canvas);
 
-    // --- PARALLAX BACKGROUNDS ---
+    // Backgrounds
     this.add.image(400, 300, 'bg_sky').setScrollFactor(0).setDepth(-3);
     this.bgFar = this.add.tileSprite(0, 300, 800, 600, 'bg_far').setOrigin(0, 0.5).setScrollFactor(0.1).setDepth(-2);
     this.bgNear = this.add.tileSprite(0, 350, 800, 600, 'bg_near').setOrigin(0, 0.5).setScrollFactor(0.3).setDepth(-1);
 
-    // --- PLATFORMS (Extended to 3000px) ---
-    this.platforms = this.physics.add.staticGroup();
-    const addPlatform = (x, y, w, h) => {
-      const p = this.add.tileSprite(x, y, w, h, 'platform');
-      this.platforms.add(p);
-    };
-    
-    addPlatform(1500, 580, 3000, 60); // Ground
-    addPlatform(400, 450, 150, 30);
-    addPlatform(700, 350, 150, 30);
-    addPlatform(1000, 480, 200, 30);
-    addPlatform(1300, 300, 150, 30);
-    addPlatform(1600, 450, 200, 30);
-    addPlatform(2000, 350, 200, 30);
-    addPlatform(2400, 450, 200, 30);
-
-    // --- FINISH LINE (GIFT BOX) ---
-    // Placed at the end of the ground platform
-    this.giftBox = this.physics.add.staticSprite(2800, 500, 'giftbox');
-    this.giftBox.setScale(100 / this.giftBox.height); // Scale to 100px
-
-    // --- PLAYER ---
+    // Player
     const pBody = this.add.rectangle(this.spawnPoint.x, this.spawnPoint.y, 40, 70, 0x000000, 0);
     this.physics.add.existing(pBody);
     this.player = pBody;
     this.player.body.setCollideWorldBounds(true);
-    this.player.body.onWorldBounds = true;
-    this.physics.add.collider(this.player, this.platforms);
-    this.physics.add.overlap(this.player, this.giftBox, this.winGame, undefined, this);
-
+    
     this.playerSprite = this.add.sprite(this.spawnPoint.x, this.spawnPoint.y, 'player_clean');
-    const targetHeight = 120; 
-    const scale = targetHeight / this.playerSprite.height;
+    const scale = 120 / this.playerSprite.height;
     this.playerSprite.setScale(scale);
     this.playerSprite.setDepth(10);
 
-    // --- CAMERA (Extended to 3000px) ---
-    this.physics.world.setBounds(0, 0, 3000, 600); 
-    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
-    this.cameras.main.setBounds(0, 0, 3000, 600);
-
-    // --- COINS ---
+    // Groups
+    this.platforms = this.physics.add.staticGroup();
     this.coins = this.physics.add.staticGroup();
-    const coinPositions = [[400, 400], [700, 300], [1000, 430], [1300, 250], [1600, 400], [2000, 300], [2400, 400]];
-    coinPositions.forEach(([x, y]) => {
-      const c = this.add.sprite(x, y, 'coin');
-      c.setScale(40 / c.height); 
-      this.physics.add.existing(c, true);
-      this.coins.add(c);
-      this.tweens.add({ targets: c, y: y - 10, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-    });
-    this.physics.add.overlap(this.player, this.coins, this.collectCoin, undefined, this);
-
-    // --- HAZARDS ---
     this.hazards = this.physics.add.staticGroup();
-    
-    const addSaw = (x, y) => {
-      const saw = this.add.sprite(x, y, 'saw');
-      saw.setScale(60 / saw.height); 
-      this.physics.add.existing(saw, true);
-      this.hazards.add(saw);
-      this.tweens.add({ targets: saw, angle: 360, duration: 2000, repeat: -1, ease: 'Linear' });
-    };
 
-    const addSpikes = (x, y) => {
-      const spike = this.add.sprite(x, y, 'spikes');
-      spike.setScale(50 / spike.height); 
-      this.physics.add.existing(spike, true);
-      this.hazards.add(spike);
-    };
-
-    addSaw(550, 540);
-    addSpikes(850, 550);
-    addSaw(1150, 460);
-    addSaw(1450, 540);
-    addSpikes(1800, 550);
-    addSaw(2200, 540);
-    
+    this.physics.add.collider(this.player, this.platforms);
+    this.physics.add.overlap(this.player, this.coins, this.collectCoin, undefined, this);
     this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
 
-    // --- MOBILE TOUCH CONTROLS ---
+    // Camera
+    this.physics.world.setBounds(0, 0, 5000, 600); // Long world
+    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+    this.cameras.main.setBounds(0, 0, 5000, 600);
+
+    // --- BUILD THE BRUTAL LEVEL ---
+    // Start ground
+    this.addPlatform(200, 580, 400, 60); 
+    
+    // First gap
+    this.addHazardSpikes(550, 540, 50); // Spikes in the gap
+    
+    // Platform with bait coin
+    this.addPlatform(750, 580, 200, 60);
+    this.addCoin(750, 450); // Bait coin
+    
+    // Floating Saw
+    this.addSaw(900, 450); // Must duck/jump under or over
+    
+    // Gap
+    this.addHazardSpikes(1000, 540, 150);
+    
+    // Higher platform
+    this.addPlatform(1150, 480, 300, 60);
+    this.addCoin(1100, 350);
+    this.addCoin(1200, 350);
+    this.addCoin(1300, 350);
+    
+    // Wall of Saw
+    this.addSaw(1400, 480); // Blocks the path
+    
+    // Lower ground
+    this.addPlatform(1600, 580, 300, 60);
+    this.addHazardSpikes(1550, 540, 50);
+    
+    // Tricky floating coins over a pit
+    this.addCoin(1800, 400);
+    this.addCoin(1900, 350);
+    this.addCoin(2000, 400);
+    this.addHazardSpikes(1900, 540, 200); // Huge spike pit
+    
+    // Safe landing
+    this.addPlatform(2200, 580, 400, 60);
+    this.addSaw(2300, 520); // Saw on the ground
+    this.addSaw(2400, 520); // Saw on the ground
+    
+    // Final stretch
+    this.addPlatform(2800, 580, 1000, 60);
+    this.addHazardSpikes(2900, 540, 100);
+    this.addHazardSpikes(3100, 540, 100);
+    this.addHazardSpikes(3300, 540, 100);
+
+    // Controls
     this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.isTouching = false;
+    this.game.canvas.addEventListener('touchstart', (e) => { e.preventDefault(); this.lastJumpPress = this.time.now; this.isTouching = true; }, { passive: false });
+    this.game.canvas.addEventListener('touchend', (e) => { e.preventDefault(); this.isTouching = false; }, { passive: false });
+    this.input.on('pointerdown', () => { this.lastJumpPress = this.time.now; });
 
-    this.game.canvas.addEventListener('touchstart', (e) => {
-        e.preventDefault(); 
-        this.lastJumpPress = this.time.now;
-        this.isTouching = true; 
-    }, { passive: false });
-
-    this.game.canvas.addEventListener('touchend', (e) => {
-        e.preventDefault();
-        this.isTouching = false;
-    }, { passive: false });
-
-    this.input.on('pointerdown', () => { 
-        this.lastJumpPress = this.time.now; 
-    });
-
-    // --- HUD ---
+    // HUD
     this.scoreText = this.add.text(20, 20, 'SCORE: 0', { fontSize: '32px', color: '#00ffcc', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setScrollFactor(0).setDepth(20);
     this.coinText = this.add.text(20, 60, 'COINS: 0', { fontSize: '32px', color: '#ffd700', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setScrollFactor(0).setDepth(20);
+    
+    // Particles
+    this.dustEmitter = this.add.particles(0, 0, 'player_clean', { speed: { min: 20, max: 100 }, angle: { min: 0, max: 360 }, scale: { start: 0.1, end: 0 }, alpha: { start: 0.5, end: 0 }, lifespan: 300, quantity: 5, tint: 0xffffff }).setDepth(5);
+    this.trailEmitter = this.add.particles(0, 0, 'player_clean', { speed: { min: 10, max: 50 }, angle: { min: 160, max: 200 }, scale: { start: 0.3, end: 0 }, alpha: { start: 0.4, end: 0 }, lifespan: 200, quantity: 1, tint: 0x00d4ff }).setDepth(4);
+  }
 
-    // --- PARTICLES ---
-    this.dustEmitter = this.add.particles(0, 0, 'player_clean', {
-      speed: { min: 20, max: 100 }, angle: { min: 0, max: 360 },
-      scale: { start: 0.1, end: 0 }, alpha: { start: 0.5, end: 0 },
-      lifespan: 300, quantity: 5, tint: 0xffffff
-    });
-    this.dustEmitter.setDepth(5);
-
-    this.trailEmitter = this.add.particles(0, 0, 'player_clean', {
-      speed: { min: 10, max: 50 }, angle: { min: 160, max: 200 },
-      scale: { start: 0.3, end: 0 }, alpha: { start: 0.4, end: 0 },
-      lifespan: 200, quantity: 1, tint: 0x00d4ff
-    });
-    this.trailEmitter.setDepth(4);
+  // Helper functions for level building
+  addPlatform(x, y, w, h) {
+    const p = this.add.tileSprite(x, y, w, h, 'platform');
+    this.platforms.add(p);
+  }
+  
+  addSaw(x, y) {
+    const saw = this.add.sprite(x, y, 'saw');
+    saw.setScale(50 / saw.height); 
+    this.physics.add.existing(saw, true);
+    this.hazards.add(saw);
+    this.tweens.add({ targets: saw, angle: 360, duration: 1500, repeat: -1, ease: 'Linear' });
+  }
+  
+  addHazardSpikes(x, y, width) {
+    // Scale spikes to cover the width
+    const count = Math.ceil(width / 40); 
+    for(let i=0; i<count; i++) {
+        const spike = this.add.sprite(x + (i*40), y, 'spikes');
+        spike.setScale(40 / spike.height); 
+        this.physics.add.existing(spike, true);
+        this.hazards.add(spike);
+    }
+  }
+  
+  addCoin(x, y) {
+    const c = this.add.sprite(x, y, 'coin');
+    c.setScale(40 / c.height); 
+    this.physics.add.existing(c, true);
+    this.coins.add(c);
+    this.tweens.add({ targets: c, y: y - 10, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
 
   update(time) {
@@ -216,14 +204,15 @@ class GameScene extends Phaser.Scene {
     if (this.isDead) return;
     const body = this.player.body;
 
+    // Dynamic Speed: Speeds up the further you go!
+    let currentSpeed = this.baseSpeed + (this.player.x / 100); 
+    
     if (body.blocked.down) { 
-        body.setVelocityX(200); 
+        body.setVelocityX(currentSpeed); 
         this.lastGrounded = time; 
     }
     
-    if (Phaser.Input.Keyboard.JustDown(this.jumpKey)) {
-        this.lastJumpPress = time;
-    }
+    if (Phaser.Input.Keyboard.JustDown(this.jumpKey)) { this.lastJumpPress = time; }
 
     const grounded = time - this.lastGrounded <= this.COYOTE;
     const buffered = time - this.lastJumpPress <= this.BUFFER;
@@ -236,9 +225,7 @@ class GameScene extends Phaser.Scene {
     }
     
     const isJumping = this.jumpKey.isDown || this.isTouching;
-    if (body.velocity.y < 0 && !isJumping) { 
-        body.velocity.y *= this.CUT_MULT; 
-    }
+    if (body.velocity.y < 0 && !isJumping) { body.velocity.y *= this.CUT_MULT; }
     
     if (!body.blocked.down) {
       this.playerSprite.setAngle(body.velocity.y < 0 ? -5 : 10);
@@ -262,27 +249,10 @@ class GameScene extends Phaser.Scene {
     this.playerSprite.setVisible(false);
     this.dustEmitter.emitParticleAt(this.player.x, this.player.y, 25);
     this.player.body.setVelocity(0, 0);
+    
+    // 0.2s Respawn logic from spec
     this.time.delayedCall(200, () => {
-      this.player.setPosition(this.spawnPoint.x, this.spawnPoint.y);
-      this.playerSprite.setVisible(true);
-      this.player.body.setVelocity(0, 0);
-      this.isDead = false;
-      this.cameras.main.scrollX = 0;
-    });
-  }
-
-  winGame() {
-    if (this.isDead) return;
-    this.isDead = true;
-    this.player.body.setVelocity(0, 0);
-    
-    // Add some celebration juice
-    this.cameras.main.flash(500, 0, 255, 204); 
-    this.dustEmitter.emitParticleAt(this.giftBox.x, this.giftBox.y, 30);
-    
-    this.time.delayedCall(1500, () => {
-        this.scene.restart();
-        this.cameras.main.fadeIn(500, 0, 0, 0);
+      this.scene.restart();
     });
   }
 }
@@ -293,11 +263,8 @@ const config = {
   width: 800,
   height: 600,
   backgroundColor: '#1a1a2e',
-  scale: { 
-    mode: Phaser.Scale.FIT, 
-    autoCenter: Phaser.Scale.CENTER_BOTH
-  },
-  physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 1200 }, debug: false } },
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 1400 }, debug: false } },
   scene: [GameScene]
 };
 new Phaser.Game(config);
