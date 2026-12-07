@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>ZIGPlay</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -17,8 +17,11 @@
     user-select: none;
   }
   #game-container { 
+    position: absolute;
+    top: 0;
+    left: 0;
     width: 100vw; 
-    height: 100vh; 
+    height: 100dvh; 
     display: flex; 
     justify-content: center; 
     align-items: center; 
@@ -54,9 +57,16 @@ class GameScene extends Phaser.Scene {
     this.load.image('bg_sky', 'assets/bg_sky.png');
     this.load.image('bg_far', 'assets/bg_city_far.png');
     this.load.image('bg_near', 'assets/bg_city_near.png');
+    // ADDED: Load the Gift Box for the finish line
+    this.load.image('giftbox', 'assets/ui_giftbox.png');
   }
 
   create() {
+    this.isDead = false;
+    this.score = 0;
+    this.coinCount = 0;
+    this.spawnPoint = { x: 150, y: 450 };
+
     // --- AUTO-TRANSPARENT BACKGROUND FOR PLAYER ---
     const originalTexture = this.textures.get('player').getSourceImage();
     const canvas = document.createElement('canvas');
@@ -77,19 +87,26 @@ class GameScene extends Phaser.Scene {
     this.bgFar = this.add.tileSprite(0, 300, 800, 600, 'bg_far').setOrigin(0, 0.5).setScrollFactor(0.1).setDepth(-2);
     this.bgNear = this.add.tileSprite(0, 350, 800, 600, 'bg_near').setOrigin(0, 0.5).setScrollFactor(0.3).setDepth(-1);
 
-    // --- PLATFORMS ---
+    // --- PLATFORMS (Extended to 3000px) ---
     this.platforms = this.physics.add.staticGroup();
     const addPlatform = (x, y, w, h) => {
       const p = this.add.tileSprite(x, y, w, h, 'platform');
       this.platforms.add(p);
     };
     
-    addPlatform(800, 580, 2000, 60); 
+    addPlatform(1500, 580, 3000, 60); // Ground
     addPlatform(400, 450, 150, 30);
     addPlatform(700, 350, 150, 30);
     addPlatform(1000, 480, 200, 30);
     addPlatform(1300, 300, 150, 30);
     addPlatform(1600, 450, 200, 30);
+    addPlatform(2000, 350, 200, 30);
+    addPlatform(2400, 450, 200, 30);
+
+    // --- FINISH LINE (GIFT BOX) ---
+    // Placed at the end of the ground platform
+    this.giftBox = this.physics.add.staticSprite(2800, 500, 'giftbox');
+    this.giftBox.setScale(100 / this.giftBox.height); // Scale to 100px
 
     // --- PLAYER ---
     const pBody = this.add.rectangle(this.spawnPoint.x, this.spawnPoint.y, 40, 70, 0x000000, 0);
@@ -98,6 +115,7 @@ class GameScene extends Phaser.Scene {
     this.player.body.setCollideWorldBounds(true);
     this.player.body.onWorldBounds = true;
     this.physics.add.collider(this.player, this.platforms);
+    this.physics.add.overlap(this.player, this.giftBox, this.winGame, undefined, this);
 
     this.playerSprite = this.add.sprite(this.spawnPoint.x, this.spawnPoint.y, 'player_clean');
     const targetHeight = 120; 
@@ -105,14 +123,14 @@ class GameScene extends Phaser.Scene {
     this.playerSprite.setScale(scale);
     this.playerSprite.setDepth(10);
 
-    // --- CAMERA ---
-    this.physics.world.setBounds(0, 0, 2500, 600);
+    // --- CAMERA (Extended to 3000px) ---
+    this.physics.world.setBounds(0, 0, 3000, 600); 
     this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
-    this.cameras.main.setBounds(0, 0, 2500, 600);
+    this.cameras.main.setBounds(0, 0, 3000, 600);
 
     // --- COINS ---
     this.coins = this.physics.add.staticGroup();
-    const coinPositions = [[400, 400], [700, 300], [1000, 430], [1300, 250], [1600, 400]];
+    const coinPositions = [[400, 400], [700, 300], [1000, 430], [1300, 250], [1600, 400], [2000, 300], [2400, 400]];
     coinPositions.forEach(([x, y]) => {
       const c = this.add.sprite(x, y, 'coin');
       c.setScale(40 / c.height); 
@@ -144,31 +162,26 @@ class GameScene extends Phaser.Scene {
     addSpikes(850, 550);
     addSaw(1150, 460);
     addSaw(1450, 540);
+    addSpikes(1800, 550);
+    addSaw(2200, 540);
     
     this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
 
-    // ==========================================
-    // --- PERFECTED MOBILE TOUCH CONTROLS ---
-    // ==========================================
+    // --- MOBILE TOUCH CONTROLS ---
     this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-    
-    // Variables to track if the screen/finger is being held down
     this.isTouching = false;
 
-    // 1. Touch Start: Trigger the jump instantly
     this.game.canvas.addEventListener('touchstart', (e) => {
         e.preventDefault(); 
         this.lastJumpPress = this.time.now;
         this.isTouching = true; 
     }, { passive: false });
 
-    // 2. Touch End: Stop the variable jump height (short jump)
     this.game.canvas.addEventListener('touchend', (e) => {
         e.preventDefault();
         this.isTouching = false;
     }, { passive: false });
 
-    // Keep the old pointerdown just in case (for computer clicks)
     this.input.on('pointerdown', () => { 
         this.lastJumpPress = this.time.now; 
     });
@@ -202,8 +215,7 @@ class GameScene extends Phaser.Scene {
 
     if (this.isDead) return;
     const body = this.player.body;
-    
-    // Auto-run right
+
     if (body.blocked.down) { 
         body.setVelocityX(200); 
         this.lastGrounded = time; 
@@ -216,7 +228,6 @@ class GameScene extends Phaser.Scene {
     const grounded = time - this.lastGrounded <= this.COYOTE;
     const buffered = time - this.lastJumpPress <= this.BUFFER;
     
-    // Trigger Jump
     if (grounded && buffered) {
       body.setVelocityY(this.JUMP_V);
       this.lastJumpPress = -1e9;
@@ -224,8 +235,6 @@ class GameScene extends Phaser.Scene {
       this.dustEmitter.emitParticleAt(this.player.x, this.player.y + 30, 5);
     }
     
-    // Variable Jump Height (Cut jump if release early)
-    // We check BOTH the keyboard release AND the touch release
     const isJumping = this.jumpKey.isDown || this.isTouching;
     if (body.velocity.y < 0 && !isJumping) { 
         body.velocity.y *= this.CUT_MULT; 
@@ -261,6 +270,21 @@ class GameScene extends Phaser.Scene {
       this.cameras.main.scrollX = 0;
     });
   }
+
+  winGame() {
+    if (this.isDead) return;
+    this.isDead = true;
+    this.player.body.setVelocity(0, 0);
+    
+    // Add some celebration juice
+    this.cameras.main.flash(500, 0, 255, 204); 
+    this.dustEmitter.emitParticleAt(this.giftBox.x, this.giftBox.y, 30);
+    
+    this.time.delayedCall(1500, () => {
+        this.scene.restart();
+        this.cameras.main.fadeIn(500, 0, 0, 0);
+    });
+  }
 }
 
 const config = {
@@ -270,7 +294,6 @@ const config = {
   height: 600,
   backgroundColor: '#1a1a2e',
   scale: { 
-    // Using FIT will give us the proper landscape view centered with small black bars
     mode: Phaser.Scale.FIT, 
     autoCenter: Phaser.Scale.CENTER_BOTH
   },
