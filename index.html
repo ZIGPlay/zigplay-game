@@ -12,7 +12,9 @@
     background: #0f0f1a; 
     overflow: hidden; 
     font-family: monospace; 
-    touch-action: none; /* CRITICAL for mobile */
+    touch-action: none; /* Prevents scroll/zoom */
+    -webkit-user-select: none;
+    user-select: none;
   }
   #game-container { 
     width: 100vw; 
@@ -145,13 +147,22 @@ class GameScene extends Phaser.Scene {
     
     this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
 
-    // --- CONTROLS (Fixed Mobile Touch) ---
+    // --- MOBILE TOUCH CONTROLS (THE FIX) ---
     this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     
-    // This is the magic line for mobile: it listens for a 'touchstart' and forces a jump
+    // 1. Add an extra pointer for multi-touch phones
+    this.input.addPointer(1);
+
+    // 2. Force the raw DOM touch event to register
+    this.game.canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault(); // Stops the phone from scrolling
+        this.lastJumpPress = this.time.now;
+    }, { passive: false });
+
+    // 3. Also catch standard clicks (for computer testing)
     this.input.on('pointerdown', () => { 
         this.lastJumpPress = this.time.now; 
-    }, this);
+    });
 
     // --- HUD ---
     this.scoreText = this.add.text(20, 20, 'SCORE: 0', { fontSize: '32px', color: '#00ffcc', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setScrollFactor(0).setDepth(20);
@@ -240,7 +251,7 @@ const config = {
   height: 600,
   backgroundColor: '#1a1a2e',
   scale: { 
-    mode: Phaser.Scale.FIT, // Reverted back to FIT so it doesn't zoom in and cut off the player
+    mode: Phaser.Scale.FIT, 
     autoCenter: Phaser.Scale.CENTER_BOTH
   },
   physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 1200 }, debug: false } },
