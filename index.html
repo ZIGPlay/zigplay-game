@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>ZIGPlay</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #0f0f1a; display: flex; justify-content: center; align-items: center; min-height: 100vh; overflow: hidden; font-family: monospace; touch-action: none; }
+  #game-container { width: 100vw; height: 100vh; display: flex; justify-content: center; align-items: center; }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+</head>
+<body>
+<div id="game-container"></div>
+<script>
+class GameScene extends Phaser.Scene {
+  constructor() {
+    super('GameScene');
+    this.JUMP_V = -550;
+    this.COYOTE = 100;
+    this.BUFFER = 120;
+    this.CUT_MULT = 0.45;
+    this.lastGrounded = -1e9;
+    this.lastJumpPress = -1e9;
+    this.isDead = false;
+    this.score = 0;
+    this.coinCount = 0;
+    this.spawnPoint = { x: 150, y: 450 };
+  }
+
+  preload() {
+    this.load.image('player', 'player.png');
+  }
+
+  create() {
+    // --- AUTO-TRANSPARENT BACKGROUND FOR PLAYER ---
+    const originalTexture = this.textures.get('player').getSourceImage();
+    const canvas = document.createElement('canvas');
+    canvas.width = originalTexture.width;
+    canvas.height = originalTexture.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(originalTexture, 0, 0);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 240 && data[i+1] > 240 && data[i+2] > 240) { data[i+3] = 0; }
+    }
+    ctx.putImageData(imageData, 0, 0);
+    this.textures.addCanvas('player_clean', canvas);
+
+    // --- BACKGROUND (Temporary) ---
+    this.bg = this.add.tileSprite(0, 0, 800, 600, 'https://labs.phaser.io/assets/skies/space3.png');
+    this.bg.setOrigin(0, 0);
+    this.bg.setScrollFactor(0.2); 
+    this.bg.setDepth(-10);
+
+    // --- PLATFORMS ---
+    this.platforms = this.physics.add.staticGroup();
+    const addPlatform = (x, y, w, h) => {
+      const r = this.add.rectangle(x, y, w, h, 0x1a1a2e);
+      r.setStrokeStyle(3, 0x00ffcc);
+      this.platforms.add(r);
+    };
+    addPlatform(800, 580, 2000, 40);
+    addPlatform(400, 450, 150, 20);
+    addPlatform(700, 350, 150, 20);
+    addPlatform(1000, 480, 200, 20);
+    addPlatform(1300, 300, 150, 20);
+    addPlatform(1600, 450, 200, 20);
+
+    // --- PLAYER ---
+    const pBody = this.add.rectangle(this.spawnPoint.x, this.spawnPoint.y, 40, 70, 0x000000, 0);
+    this.physics.add.existing(pBody);
+    this.player = pBody;
+    this.player.body.setCollideWorldBounds(true);
+    this.player.body.onWorldBounds = true;
+    this.physics.add.collider(this.player, this.platforms);
+
+    this.playerSprite = this.add.sprite(this.spawnPoint.x, this.spawnPoint.y, 'player_clean');
+    const targetHeight = 90;
+    const scale = targetHeight / this.playerSprite.height;
+    this.playerSprite.setScale(scale);
+    this.playerSprite.setDepth(10);
+
+    // --- CAMERA ---
+    this.physics.world.setBounds(0, 0, 2500, 600);
+    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+    this.cameras.main.setBounds(0, 0, 2500, 600);
+
+    // --- COINS ---
+    this.coins = this.physics.add.staticGroup();
+    const coinPositions = [[400, 400], [700, 300], [1000, 430], [1300, 250], [1600, 400]];
+    coinPositions.forEach(([x, y]) => {
+      const c = this.add.circle(x, y, 15, 0xffd700);
+      c.setStrokeStyle(3, 0xffffff);
+      this.physics.add.existing(c, true);
+      this.coins.add(c);
+      this.tweens.add({ targets: c, y: y - 10, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    });
+    this.physics.add.overlap(this.player, this.coins, this.collectCoin, undefined, this);
+
+    // --- SPINNING GEAR HAZARDS ---
+    this.hazards = this.physics.add.staticGroup();
+    const addGear = (x, y, radius) => {
+      const gearGraphics = this.add.graphics();
+      gearGraphics.fillStyle(0x888888, 1);
+      gearGraphics.fillCircle(0, 0, radius);
+      gearGraphics.fillStyle(0x333333, 1);
+      gearGraphics.fillCircle(0, 0, radius * 0.7); 
+      gearGraphics.fillStyle(0x888888, 1);
+      for (let i = 0; i < 8; i++) {
+        const angle = (i / 8) * Math.PI * 2;
+        const tx = Math.cos(angle) * (radius + 5);
+        const ty = Math.sin(angle) * (radius + 5);
+        gearGraphics.fillCircle(tx, ty, 6);
+      }
+      const gearBody = this.add.rectangle(x, y, radius * 2, radius * 2, 0x000000, 0);
+      this.physics.add.existing(gearBody, true);
+      this.add.container(x, y, [gearGraphics]);
+      this.tweens.add({ targets: gearGraphics, angle: 360, duration: 2000, repeat: -1, ease: 'Linear' });
+      this.hazards.add(gearBody);
+    };
+    addGear(550, 540, 25);
+    addGear(850, 540, 25);
+    addGear(1150, 460, 20);
+    addGear(1450, 540, 30);
+    this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
+
+    // --- CONTROLS ---
+    this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.input.on('pointerdown', () => { this.lastJumpPress = this.time.now; });
+
+    // --- HUD ---
+    this.scoreText = this.add.text(20, 20, 'SCORE: 0', { fontSize: '32px', color: '#00ffcc', fontFamily: 'monospace', fontStyle: 'bold' }).setScrollFactor(0).setDepth(20);
+    this.coinText = this.add.text(20, 60, 'COINS: 0', { fontSize: '32px', color: '#ffd700', fontFamily: 'monospace', fontStyle: 'bold' }).setScrollFactor(0).setDepth(20);
+
+    // --- PARTICLES ---
+    this.dustEmitter = this.add.particles(0, 0, 'player_clean', {
+      speed: { min: 20, max: 100 }, angle: { min: 0, max: 360 },
+      scale: { start: 0.1, end: 0 }, alpha: { start: 0.5, end: 0 },
+      lifespan: 300, quantity: 5, tint: 0xffffff
+    });
+    this.dustEmitter.setDepth(5);
+
+    this.trailEmitter = this.add.particles(0, 0, 'player_clean', {
+      speed: { min: 10, max: 50 }, angle: { min: 160, max: 200 },
+      scale: { start: 0.3, end: 0 }, alpha: { start: 0.4, end: 0 },
+      lifespan: 200, quantity: 1, tint: 0x00d4ff
+    });
+    this.trailEmitter.setDepth(4);
+  }
+
+  update(time) {
+    this.playerSprite.x = this.player.x;
+    this.playerSprite.y = this.player.y;
+    if (this.isDead) return;
+    const body = this.player.body;
+    if (body.blocked.down) { body.setVelocityX(200); }
+    if (body.blocked.down) this.lastGrounded = time;
+    if (Phaser.Input.Keyboard.JustDown(this.jumpKey)) this.lastJumpPress = time;
+    const grounded = time - this.lastGrounded <= this.COYOTE;
+    const buffered = time - this.lastJumpPress <= this.BUFFER;
+    if (grounded && buffered) {
+      body.setVelocityY(this.JUMP_V);
+      this.lastJumpPress = -1e9;
+      this.lastGrounded = -1e9;
+      this.dustEmitter.emitParticleAt(this.player.x, this.player.y + 30, 5);
+    }
+    if (body.velocity.y < 0 && !this.jumpKey.isDown) { body.velocity.y *= this.CUT_MULT; }
+    if (!body.blocked.down) {
+      this.playerSprite.setAngle(body.velocity.y < 0 ? -5 : 10);
+      if (Math.abs(body.velocity.y) > 200) { this.trailEmitter.emitParticleAt(this.player.x, this.player.y); }
+    } else { this.playerSprite.setAngle(0); }
+  }
+
+  collectCoin(player, coin) {
+    coin.destroy();
+    this.coinCount++;
+    this.score += 100;
+    this.coinText.setText('COINS: ' + this.coinCount);
+    this.scoreText.setText('SCORE: ' + this.score);
+    this.dustEmitter.emitParticleAt(coin.x, coin.y, 8);
+  }
+
+  die() {
+    if (this.isDead) return;
+    this.isDead = true;
+    this.cameras.main.shake(120, 0.008);
+    this.playerSprite.setVisible(false);
+    this.dustEmitter.emitParticleAt(this.player.x, this.player.y, 25);
+    this.player.body.setVelocity(0, 0);
+    this.time.delayedCall(200, () => {
+      this.player.setPosition(this.spawnPoint.x, this.spawnPoint.y);
+      this.playerSprite.setVisible(true);
+      this.player.body.setVelocity(0, 0);
+      this.isDead = false;
+      this.cameras.main.scrollX = 0;
+    });
+  }
+}
+
+const config = {
+  type: Phaser.AUTO,
+  parent: 'game-container',
+  width: 800,
+  height: 600,
+  backgroundColor: '#1a1a2e',
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 1200 }, debug: false } },
+  scene: [GameScene]
+};
+new Phaser.Game(config);
+</script>
+</body>
+</html>
