@@ -22,21 +22,101 @@
 <div id="game-container"></div>
 <script>
 // ==========================================
-// LIGHTWEIGHT SYNTH SOUND ENGINE (NO MP3s NEEDED)
+// SAFE TEXTURE HELPER (FALLBACK IF ASSET MISSING)
+// ==========================================
+function ensureTexture(scene, key, fallbackFn) {
+  const tex = scene.textures.get(key);
+  const src = tex ? tex.getSourceImage() : null;
+  const valid = src && src.complete !== false && (src.naturalWidth === undefined || src.naturalWidth > 0);
+  if (!valid) {
+    if (scene.textures.exists(key)) scene.textures.remove(key);
+    const c = document.createElement('canvas');
+    fallbackFn(c, c.getContext('2d'));
+    scene.textures.addCanvas(key, c);
+  }
+}
+
+function makeFallbackAssets(scene) {
+  ensureTexture(scene, 'bg_sky', (c, ctx) => {
+    c.width = 800; c.height = 600;
+    const g = ctx.createLinearGradient(0, 0, 0, 600);
+    g.addColorStop(0, '#0f172a');
+    g.addColorStop(1, '#1e293b');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 800, 600);
+  });
+
+  ensureTexture(scene, 'bg_far', (c, ctx) => {
+    c.width = 400; c.height = 600;
+    ctx.fillStyle = '#1e293b';
+    for (let x = 0; x < 400; x += 80) {
+      const h = 140 + ((x * 37) % 160);
+      ctx.fillRect(x + 10, 600 - h, 55, h);
+    }
+  });
+
+  ensureTexture(scene, 'bg_near', (c, ctx) => {
+    c.width = 400; c.height = 600;
+    ctx.fillStyle = '#0f172a';
+    for (let x = 0; x < 400; x += 100) {
+      const h = 90 + ((x * 53) % 120);
+      ctx.fillRect(x + 15, 600 - h, 65, h);
+    }
+  });
+
+  ensureTexture(scene, 'player', (c, ctx) => {
+    c.width = 32; c.height = 48;
+    ctx.fillStyle = '#ea580c';
+    ctx.fillRect(6, 4, 20, 24);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(12, 16, 8, 8);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(8, 28, 16, 16);
+  });
+
+  ensureTexture(scene, 'coin', (c, ctx) => {
+    c.width = 32; c.height = 32;
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath(); ctx.arc(16, 16, 13, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#ca8a04'; ctx.lineWidth = 3; ctx.stroke();
+  });
+
+  ensureTexture(scene, 'saw', (c, ctx) => {
+    c.width = 40; c.height = 40;
+    ctx.fillStyle = '#ef4444';
+    ctx.beginPath(); ctx.arc(20, 20, 16, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#fca5a5';
+    ctx.beginPath(); ctx.arc(20, 20, 6, 0, Math.PI * 2); ctx.fill();
+  });
+
+  ensureTexture(scene, 'spikes', (c, ctx) => {
+    c.width = 40; c.height = 40;
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath();
+    ctx.moveTo(4, 38); ctx.lineTo(20, 4); ctx.lineTo(36, 38);
+    ctx.closePath(); ctx.fill();
+  });
+
+  ensureTexture(scene, 'platform', (c, ctx) => {
+    c.width = 64; c.height = 32;
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(0, 0, 64, 32);
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(0, 0, 64, 6);
+  });
+}
+
+// ==========================================
+// LIGHTWEIGHT SYNTH SOUND ENGINE
 // ==========================================
 class SoundFX {
-  constructor() {
-    this.ctx = null;
-    this.combo = 0;
-  }
+  constructor() { this.ctx = null; this.combo = 0; }
   ensureCtx() {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (AudioCtx) this.ctx = new AudioCtx();
     }
-    if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume();
-    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
   }
   playJump() {
     this.ensureCtx();
@@ -49,20 +129,16 @@ class SoundFX {
     osc.frequency.exponentialRampToValueAtTime(460, now + 0.11);
     gain.gain.setValueAtTime(0.08, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.12);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.12);
   }
   playCoin() {
     this.ensureCtx();
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    // Escalate pitch with consecutive coins (capped at +12 semitones)
     const semitones = Math.min(this.combo, 12);
     const freq = 587.33 * Math.pow(2, semitones / 12);
     this.combo++;
-
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'triangle';
@@ -70,14 +146,10 @@ class SoundFX {
     osc.frequency.setValueAtTime(freq * 1.25, now + 0.045);
     gain.gain.setValueAtTime(0.11, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.14);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.14);
   }
-  resetCombo() {
-    this.combo = 0;
-  }
+  resetCombo() { this.combo = 0; }
   playDeath() {
     this.ensureCtx();
     if (!this.ctx) return;
@@ -90,13 +162,10 @@ class SoundFX {
     osc.frequency.exponentialRampToValueAtTime(48, now + 0.22);
     gain.gain.setValueAtTime(0.14, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
-    osc.connect(gain);
-    gain.connect(this.ctx.destination);
-    osc.start(now);
-    osc.stop(now + 0.23);
+    osc.connect(gain); gain.connect(this.ctx.destination);
+    osc.start(now); osc.stop(now + 0.23);
   }
 }
-
 const sfx = new SoundFX();
 
 // ==========================================
@@ -105,11 +174,13 @@ const sfx = new SoundFX();
 class MenuScene extends Phaser.Scene {
   constructor() { super('MenuScene'); }
   preload() {
+    this.load.on('loaderror', () => {});
     this.load.image('bg_sky', 'assets/bg_sky.png');
     this.load.image('bg_far', 'assets/bg_city_far.png');
     this.load.image('bg_near', 'assets/bg_city_near.png');
   }
   create() {
+    makeFallbackAssets(this);
     this.add.image(400, 300, 'bg_sky').setScrollFactor(0);
     this.add.tileSprite(0, 300, 800, 600, 'bg_far').setOrigin(0, 0.5).setScrollFactor(0.1);
     this.add.tileSprite(0, 350, 800, 600, 'bg_near').setOrigin(0, 0.5).setScrollFactor(0.3);
@@ -124,7 +195,7 @@ class MenuScene extends Phaser.Scene {
       stroke: '#000', strokeThickness: 4
     }).setOrigin(0.5);
 
-    const box = this.add.rectangle(400, 330, 440, 100, 0x000000, 0.75).setStrokeStyle(3, 0xffd700);
+    this.add.rectangle(400, 330, 440, 100, 0x000000, 0.75).setStrokeStyle(3, 0xffd700);
     this.add.text(400, 308, 'MONTHLY SKILL GIFT BOX', {
       fontSize: '16px', color: '#cbd5e1', fontFamily: 'monospace'
     }).setOrigin(0.5);
@@ -145,7 +216,7 @@ class MenuScene extends Phaser.Scene {
 }
 
 // ==========================================
-// SCENE 2: GAME (HARDCORE + JUICE)
+// SCENE 2: GAME
 // ==========================================
 class GameScene extends Phaser.Scene {
   constructor() {
@@ -155,10 +226,11 @@ class GameScene extends Phaser.Scene {
     this.COYOTE = 90;
     this.BUFFER = 110;
     this.CUT_MULT = 0.45;
-    this.RESPAWN_DELAY = 200; // 0.2s instant respawn feel
+    this.RESPAWN_DELAY = 200;
   }
 
   preload() {
+    this.load.on('loaderror', () => {});
     this.load.image('player', 'assets/player.png');
     this.load.image('coin', 'assets/coin.png');
     this.load.image('saw', 'assets/saw_blade.png');
@@ -170,21 +242,23 @@ class GameScene extends Phaser.Scene {
   }
 
   create() {
+    makeFallbackAssets(this);
+    this.input.addPointer(2);
+
     this.isDead = false;
     this.attempts = this.attempts || 1;
     this.score = 0;
     this.coinCount = 0;
     this.lastGrounded = -1e9;
     this.lastJumpPress = -1e9;
-    this.spawnPoint = { x: 100, y: 460 };
+    this.spawnPoint = { x: 120, y: 450 };
     sfx.resetCombo();
 
-    // Auto-transparent background for player sprite
     if (!this.textures.exists('player_clean')) {
       const originalTexture = this.textures.get('player').getSourceImage();
       const canvas = document.createElement('canvas');
-      canvas.width = originalTexture.width;
-      canvas.height = originalTexture.height;
+      canvas.width = originalTexture.width || 32;
+      canvas.height = originalTexture.height || 48;
       const ctx = canvas.getContext('2d');
       ctx.drawImage(originalTexture, 0, 0);
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
@@ -203,7 +277,7 @@ class GameScene extends Phaser.Scene {
     this.bgFar = this.add.tileSprite(0, 300, 800, 600, 'bg_far').setOrigin(0, 0.5).setScrollFactor(0.1).setDepth(-2);
     this.bgNear = this.add.tileSprite(0, 350, 800, 600, 'bg_near').setOrigin(0, 0.5).setScrollFactor(0.3).setDepth(-1);
 
-    // Player Hitbox + Visual Sprite
+    // Player Hitbox + Sprite
     const pBody = this.add.rectangle(this.spawnPoint.x, this.spawnPoint.y, 36, 66, 0x000000, 0);
     this.physics.add.existing(pBody);
     this.player = pBody;
@@ -228,7 +302,7 @@ class GameScene extends Phaser.Scene {
     this.cameras.main.setFollowOffset(-140, 0);
     this.cameras.main.setBounds(0, 0, 10000, 600);
 
-    // --- LEVEL DESIGN ---
+    // Level
     this.addPlatform(200, 580, 400, 60);
     this.addCoin(460, 450);
     this.addPlatform(670, 580, 300, 60);
@@ -267,7 +341,6 @@ class GameScene extends Phaser.Scene {
     this.addSaw(8500, 540);
     this.addSaw(8800, 540);
 
-    // Goal / Bounty Checkpoint Flag at end of course
     const goalZone = this.add.rectangle(9400, 510, 50, 90, 0xffd700, 0.85).setStrokeStyle(3, 0xffffff);
     this.add.text(9400, 445, 'BOUNTY GATE', {
       fontSize: '14px', color: '#ffd700', fontFamily: 'monospace', fontStyle: 'bold',
@@ -276,7 +349,6 @@ class GameScene extends Phaser.Scene {
     this.physics.add.existing(goalZone, true);
     this.physics.add.overlap(this.player, goalZone, this.reachGoal, undefined, this);
 
-    // Controls & HUD
     this.setupControls();
 
     this.scoreText = this.add.text(20, 20, 'SCORE: 0', {
@@ -294,7 +366,6 @@ class GameScene extends Phaser.Scene {
       stroke: '#000', strokeThickness: 4
     }).setOrigin(1, 0).setScrollFactor(0).setDepth(20);
 
-    // Particles
     this.dustEmitter = this.add.particles(0, 0, 'player_clean', {
       speed: { min: 30, max: 140 }, angle: { min: 0, max: 360 },
       scale: { start: 0.14, end: 0 }, alpha: { start: 0.85, end: 0 },
@@ -317,44 +388,69 @@ class GameScene extends Phaser.Scene {
 
     this.joystickX = 0;
     this.isJumpDown = false;
+    this.activeJoyPointerId = null;
 
     const baseX = 110;
     const baseY = 490;
-    const baseRadius = 62;
+    const baseRadius = 64;
     const maxDistance = baseRadius - 10;
 
     this.add.circle(baseX, baseY, baseRadius, 0x000000, 0.35)
       .setStrokeStyle(2, 0xffffff, 0.5).setScrollFactor(0).setDepth(30);
 
     this.thumb = this.add.circle(baseX, baseY, 28, 0x00ffcc, 0.85)
-      .setScrollFactor(0).setDepth(31).setInteractive({ draggable: true });
+      .setScrollFactor(0).setDepth(31);
 
-    this.thumb.on('dragstart', () => {
-      sfx.ensureCtx();
-      this.thumb.setFillStyle(0x00ffcc, 1);
-    });
+    const updateStickFromPointer = (pointer) => {
+      const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      const localX = worldPt.x - this.cameras.main.scrollX;
+      const localY = worldPt.y - this.cameras.main.scrollY;
+      const dx = localX - baseX;
+      const dy = localY - baseY;
+      const dist = Math.hypot(dx, dy);
 
-    this.thumb.on('drag', (pointer, dragX, dragY) => {
-      const distance = Phaser.Math.Distance.Between(baseX, baseY, dragX, dragY);
-      if (distance <= maxDistance) {
-        this.thumb.x = dragX;
-        this.thumb.y = dragY;
+      if (dist <= maxDistance) {
+        this.thumb.x = localX;
+        this.thumb.y = localY;
       } else {
-        const angle = Phaser.Math.Angle.Between(baseX, baseY, dragX, dragY);
+        const angle = Math.atan2(dy, dx);
         this.thumb.x = baseX + Math.cos(angle) * maxDistance;
         this.thumb.y = baseY + Math.sin(angle) * maxDistance;
       }
-      this.joystickX = (this.thumb.x - baseX) / maxDistance;
+      this.joystickX = Phaser.Math.Clamp((this.thumb.x - baseX) / maxDistance, -1, 1);
+    };
+
+    this.input.on('pointerdown', (pointer) => {
+      if (this.activeJoyPointerId !== null) return;
+      const worldPt = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
+      const localX = worldPt.x - this.cameras.main.scrollX;
+      const localY = worldPt.y - this.cameras.main.scrollY;
+      if (Phaser.Math.Distance.Between(baseX, baseY, localX, localY) <= baseRadius + 25) {
+        sfx.ensureCtx();
+        this.activeJoyPointerId = pointer.id;
+        this.thumb.setFillStyle(0x00ffcc, 1);
+        updateStickFromPointer(pointer);
+      }
     });
 
-    this.thumb.on('dragend', () => {
-      this.thumb.x = baseX;
-      this.thumb.y = baseY;
-      this.thumb.setFillStyle(0x00ffcc, 0.85);
-      this.joystickX = 0;
+    this.input.on('pointermove', (pointer) => {
+      if (pointer.id === this.activeJoyPointerId) {
+        updateStickFromPointer(pointer);
+      }
     });
 
-    // Jump Button
+    const releaseStick = (pointer) => {
+      if (pointer.id === this.activeJoyPointerId) {
+        this.activeJoyPointerId = null;
+        this.thumb.x = baseX;
+        this.thumb.y = baseY;
+        this.thumb.setFillStyle(0x00ffcc, 0.85);
+        this.joystickX = 0;
+      }
+    };
+    this.input.on('pointerup', releaseStick);
+    this.input.on('pointerupoutside', releaseStick);
+
     const jumpBtn = this.add.circle(710, 490, 46, 0xffffff, 0.2)
       .setStrokeStyle(2, 0x00ffcc, 0.6).setInteractive().setScrollFactor(0).setDepth(30);
     this.add.text(710, 490, '▲', {
@@ -426,13 +522,11 @@ class GameScene extends Phaser.Scene {
     if (this.isDead) return;
     const body = this.player.body;
 
-    // Pit fall check
     if (this.player.y > 585) {
       this.die();
       return;
     }
 
-    // Horizontal movement
     let kbMove = 0;
     if (this.cursors.left.isDown || this.keyA.isDown) kbMove = -1;
     if (this.cursors.right.isDown || this.keyD.isDown) kbMove = 1;
@@ -443,7 +537,6 @@ class GameScene extends Phaser.Scene {
     if (finalMove < -0.1) this.playerSprite.setFlipX(true);
     else if (finalMove > 0.1) this.playerSprite.setFlipX(false);
 
-    // Coyote time & jump buffering
     if (body.blocked.down) this.lastGrounded = time;
     if (
       Phaser.Input.Keyboard.JustDown(this.jumpKey) ||
@@ -465,14 +558,12 @@ class GameScene extends Phaser.Scene {
       this.dustEmitter.emitParticleAt(this.player.x, this.player.y + 30, 6);
     }
 
-    // Variable jump height cut on early release
     const isJumping =
       this.jumpKey.isDown || this.keyW.isDown || this.cursors.up.isDown || this.isJumpDown;
     if (body.velocity.y < 0 && !isJumping) {
       body.velocity.y *= this.CUT_MULT;
     }
 
-    // Tilt & speed trail
     if (!body.blocked.down) {
       this.playerSprite.setAngle(body.velocity.y < 0 ? -6 : 10);
       if (Math.abs(body.velocity.y) > 220) {
@@ -496,8 +587,7 @@ class GameScene extends Phaser.Scene {
   reachGoal() {
     if (this.isDead) return;
     this.isDead = true;
-    const bonus = 1000;
-    this.score += bonus;
+    this.score += 1000;
     this.attempts = 1;
     this.scene.start('GameOverScene', {
       finalScore: this.score,
@@ -516,7 +606,6 @@ class GameScene extends Phaser.Scene {
     this.player.body.allowGravity = false;
     this.dustEmitter.emitParticleAt(this.player.x, this.player.y, 24);
 
-    // 0.2s instant respawn directly into the next attempt
     this.time.delayedCall(this.RESPAWN_DELAY, () => {
       this.attempts++;
       this.scene.restart();
@@ -525,7 +614,7 @@ class GameScene extends Phaser.Scene {
 }
 
 // ==========================================
-// SCENE 3: RUN SUMMARY / GAME OVER
+// SCENE 3: GAME OVER
 // ==========================================
 class GameOverScene extends Phaser.Scene {
   constructor() { super('GameOverScene'); }
