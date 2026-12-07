@@ -12,7 +12,7 @@
     background: #0f0f1a; 
     overflow: hidden; 
     font-family: monospace; 
-    touch-action: none; /* Prevents scroll/zoom */
+    touch-action: none; 
     -webkit-user-select: none;
     user-select: none;
   }
@@ -147,19 +147,28 @@ class GameScene extends Phaser.Scene {
     
     this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
 
-    // --- MOBILE TOUCH CONTROLS (THE FIX) ---
+    // ==========================================
+    // --- PERFECTED MOBILE TOUCH CONTROLS ---
+    // ==========================================
     this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     
-    // 1. Add an extra pointer for multi-touch phones
-    this.input.addPointer(1);
+    // Variables to track if the screen/finger is being held down
+    this.isTouching = false;
 
-    // 2. Force the raw DOM touch event to register
+    // 1. Touch Start: Trigger the jump instantly
     this.game.canvas.addEventListener('touchstart', (e) => {
-        e.preventDefault(); // Stops the phone from scrolling
+        e.preventDefault(); 
         this.lastJumpPress = this.time.now;
+        this.isTouching = true; 
     }, { passive: false });
 
-    // 3. Also catch standard clicks (for computer testing)
+    // 2. Touch End: Stop the variable jump height (short jump)
+    this.game.canvas.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        this.isTouching = false;
+    }, { passive: false });
+
+    // Keep the old pointerdown just in case (for computer clicks)
     this.input.on('pointerdown', () => { 
         this.lastJumpPress = this.time.now; 
     });
@@ -193,8 +202,12 @@ class GameScene extends Phaser.Scene {
 
     if (this.isDead) return;
     const body = this.player.body;
-    if (body.blocked.down) { body.setVelocityX(200); }
-    if (body.blocked.down) this.lastGrounded = time;
+    
+    // Auto-run right
+    if (body.blocked.down) { 
+        body.setVelocityX(200); 
+        this.lastGrounded = time; 
+    }
     
     if (Phaser.Input.Keyboard.JustDown(this.jumpKey)) {
         this.lastJumpPress = time;
@@ -203,6 +216,7 @@ class GameScene extends Phaser.Scene {
     const grounded = time - this.lastGrounded <= this.COYOTE;
     const buffered = time - this.lastJumpPress <= this.BUFFER;
     
+    // Trigger Jump
     if (grounded && buffered) {
       body.setVelocityY(this.JUMP_V);
       this.lastJumpPress = -1e9;
@@ -210,7 +224,12 @@ class GameScene extends Phaser.Scene {
       this.dustEmitter.emitParticleAt(this.player.x, this.player.y + 30, 5);
     }
     
-    if (body.velocity.y < 0 && !this.jumpKey.isDown) { body.velocity.y *= this.CUT_MULT; }
+    // Variable Jump Height (Cut jump if release early)
+    // We check BOTH the keyboard release AND the touch release
+    const isJumping = this.jumpKey.isDown || this.isTouching;
+    if (body.velocity.y < 0 && !isJumping) { 
+        body.velocity.y *= this.CUT_MULT; 
+    }
     
     if (!body.blocked.down) {
       this.playerSprite.setAngle(body.velocity.y < 0 ? -5 : 10);
@@ -251,6 +270,7 @@ const config = {
   height: 600,
   backgroundColor: '#1a1a2e',
   scale: { 
+    // Using FIT will give us the proper landscape view centered with small black bars
     mode: Phaser.Scale.FIT, 
     autoCenter: Phaser.Scale.CENTER_BOTH
   },
