@@ -43,7 +43,9 @@ function hashString(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCod
 function rng(seed){let a=seed>>>0;return()=>{a+=0x6D2B79F5;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
 function readSave(){try{return JSON.parse(localStorage.getItem('zigplay_daily_v2')||'{}')}catch(e){return{}}}
 function writeSave(v){try{localStorage.setItem('zigplay_daily_v2',JSON.stringify(v))}catch(e){}}
-function zoomFor(scene){return Math.max(scene.scale.width/W,scene.scale.height/H)}
+// Fit the full 600px game height to the available browser height.
+// The visible world width then expands/contracts with the screen ratio.
+function zoomFor(scene){return Phaser.Math.Clamp(scene.scale.height/H,0.55,2.0)}
 function uiCenter(scene){const z=scene.cameras.main.zoom||1;return{x:scene.scale.width/(2*z),y:scene.scale.height/(2*z),w:scene.scale.width/z,h:scene.scale.height/z}}
 function loadAssets(scene){ASSETS.forEach(([k,p])=>scene.load.image(k,p))}
 
@@ -52,11 +54,11 @@ class MenuScene extends Phaser.Scene{
  preload(){loadAssets(this)}
  create(){
   this.cameras.main.setZoom(zoomFor(this));
-  this.bg=this.add.image(400,300,'bg_sky').setDisplaySize(800,600).setScrollFactor(0).setDepth(-5);
-  this.add.rectangle(400,300,800,600,0x06101d,.55).setScrollFactor(0);
+  this.bg=this.add.image(0,0,'bg_sky').setScrollFactor(0).setDepth(-5);
+  this.shade=this.add.rectangle(0,0,800,600,0x06101d,.48).setScrollFactor(0);
   this.title=this.add.text(0,0,'ZIGPlay',{fontFamily:'monospace',fontSize:'76px',fontStyle:'bold',color:'#00f2c8',stroke:'#00131d',strokeThickness:8}).setOrigin(.5).setScrollFactor(0);
   this.sub=this.add.text(0,0,'THE DAILY SKILL RUN',{fontFamily:'monospace',fontSize:'19px',fontStyle:'bold',color:'#ffffff'}).setOrigin(.5).setScrollFactor(0);
-  this.info=this.add.text(0,0,'HOLD BACK / FRONT TO WALK\\nHOLD JUMP TO CLEAR GAPS',{fontFamily:'monospace',fontSize:'17px',align:'center',lineSpacing:9,color:'#b8c9d8'}).setOrigin(.5).setScrollFactor(0);
+  this.info=this.add.text(0,0,'HOLD BACK / FRONT TO WALK\nHOLD JUMP TO CLEAR GAPS',{fontFamily:'monospace',fontSize:'17px',align:'center',lineSpacing:9,color:'#b8c9d8'}).setOrigin(.5).setScrollFactor(0);
   this.challenge=this.add.text(0,0,'TODAY: '+utcDay()+'  •  COLLECT 10 ZIG COINS',{fontFamily:'monospace',fontSize:'14px',fontStyle:'bold',color:'#ffd65a',align:'center'}).setOrigin(.5).setScrollFactor(0);
   this.play=this.add.rectangle(0,0,310,68,0x00e8bf).setStrokeStyle(3,0xffffff).setInteractive().setScrollFactor(0);
   this.playText=this.add.text(0,0,'START DAILY RUN',{fontFamily:'monospace',fontSize:'23px',fontStyle:'bold',color:'#04131b'}).setOrigin(.5).setScrollFactor(0);
@@ -65,10 +67,14 @@ class MenuScene extends Phaser.Scene{
  }
  resize(){
   const c=uiCenter(this);this.cameras.main.setZoom(zoomFor(this));
-  this.title.setPosition(c.x,c.y-150);this.sub.setPosition(c.x,c.y-83);
-  this.info.setPosition(c.x,c.y-5);this.challenge.setPosition(c.x,c.y+83);
-  this.play.setPosition(c.x,c.y+160).setSize(Math.min(310,c.w-36),68);
-  this.playText.setPosition(c.x,c.y+160);
+  this.bg.setPosition(c.x,c.y).setDisplaySize(c.w,c.h);
+  this.shade.setPosition(c.x,c.y).setSize(c.w,c.h);
+  this.title.setPosition(c.x,c.y-145);
+  this.sub.setPosition(c.x,c.y-78);
+  this.info.setPosition(c.x,c.y+2);
+  this.challenge.setPosition(c.x,c.y+91);
+  this.play.setPosition(c.x,c.y+165).setSize(Math.min(310,c.w-28),64);
+  this.playText.setPosition(c.x,c.y+165);
  }
 }
 
@@ -83,9 +89,9 @@ class GameScene extends Phaser.Scene{
   this.cameras.main.setBounds(0,0,this.levelEnd,680);
   this.cameras.main.setZoom(zoomFor(this));
 
-  this.add.tileSprite(0,300,this.levelEnd+1600,600,'bg_sky').setOrigin(0,.5).setDepth(-30);
-  this.far=this.add.tileSprite(0,300,this.levelEnd+1600,600,'bg_far').setOrigin(0,.5).setScrollFactor(.12).setDepth(-20);
-  this.near=this.add.tileSprite(0,340,this.levelEnd+1600,600,'bg_near').setOrigin(0,.5).setScrollFactor(.28).setDepth(-10);
+  this.add.tileSprite(0,300,this.levelEnd+2200,600,'bg_sky').setOrigin(0,.5).setDepth(-30);
+  this.far=this.add.tileSprite(0,300,this.levelEnd+2200,600,'bg_far').setOrigin(0,.5).setScrollFactor(.12).setDepth(-20);
+  this.near=this.add.tileSprite(0,340,this.levelEnd+2200,600,'bg_near').setOrigin(0,.5).setScrollFactor(.28).setDepth(-10);
 
   // Keep a separate body for accurate collisions; sync the artwork each frame.
   this.player=this.add.rectangle(150,495,38,66,0xffffff,0);
@@ -209,16 +215,17 @@ class GameScene extends Phaser.Scene{
  resize(){
   this.cameras.main.setZoom(zoomFor(this));
   const c=uiCenter(this),bottom=c.y+c.h/2;
-  const sideW=Math.min(155,Math.max(112,c.w*.29));
-  const jumpW=Math.min(150,Math.max(112,c.w*.28));
-  const y=bottom-47;
-  this.controls.back.setPosition(c.x-sideW*.57,y).setSize(sideW,62);
-  this.controls.back.label.setPosition(c.x-sideW*.57,y);
-  this.controls.front.setPosition(c.x+sideW*.57,y).setSize(sideW,62);
-  this.controls.front.label.setPosition(c.x+sideW*.57,y);
-  this.controls.jump.setPosition(c.x,y-78).setSize(jumpW,58);
-  this.controls.jump.label.setPosition(c.x,y-78);
-  this.pauseBtn.setPosition(c.x+c.w/2-32,c.y-c.h/2+27);
+  const sideW=Math.min(150,Math.max(82,c.w*.30));
+  const jumpW=Math.min(138,Math.max(92,c.w*.34));
+  const separation=Math.min(c.w*.25,sideW*.88);
+  const y=bottom-43;
+  this.controls.back.setPosition(c.x-separation,y).setSize(sideW,58);
+  this.controls.back.label.setPosition(c.x-separation,y);
+  this.controls.front.setPosition(c.x+separation,y).setSize(sideW,58);
+  this.controls.front.label.setPosition(c.x+separation,y);
+  this.controls.jump.setPosition(c.x,y-75).setSize(jumpW,54);
+  this.controls.jump.label.setPosition(c.x,y-75);
+  this.pauseBtn.setPosition(c.x+c.w/2-30,c.y-c.h/2+30);
   this.progressBg.setPosition(c.x,c.y-c.h/2+24);
   this.progress.setPosition(c.x-90,c.y-c.h/2+24);
  }
@@ -292,8 +299,10 @@ class ResultScene extends Phaser.Scene{
  }
  resize(){
   this.cameras.main.setZoom(zoomFor(this));const c=uiCenter(this);
-  this.title.setPosition(c.x,c.y-145);this.stats.setPosition(c.x,c.y-5);
-  this.note.setPosition(c.x,c.y+112);this.btn.setPosition(c.x,c.y+190).setSize(Math.min(300,c.w-36),64);
+  this.title.setPosition(c.x,c.y-142);
+  this.stats.setPosition(c.x,c.y-5);
+  this.note.setPosition(c.x,c.y+112);
+  this.btn.setPosition(c.x,c.y+190).setSize(Math.min(300,c.w-28),62);
   this.btnText.setPosition(c.x,c.y+190);
  }
 }
