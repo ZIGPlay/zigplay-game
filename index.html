@@ -3,13 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>ZIGPlay</title>
+<title>ZIGPlay — Daily Run</title>
 <style>
-  *{box-sizing:border-box}
-  html,body,#game-container{width:100%;height:100%;margin:0;overflow:hidden;background:#090d18}
-  body{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
-  #game-container{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
-  canvas{display:block;touch-action:none}
+*{box-sizing:border-box}html,body,#game-container{width:100%;height:100%;margin:0;overflow:hidden;background:#07101d}
+body{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
+#game-container{position:absolute;inset:0}canvas{display:block;touch-action:none}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
@@ -19,370 +17,299 @@
 (() => {
 'use strict';
 
-const DESIGN_W = 800, DESIGN_H = 600;
-const GRAVITY = 1400, JUMP_V = -600, RUN_SPEED = 250;
-const JUMP_HEIGHT = (JUMP_V * JUMP_V) / (2 * GRAVITY); // 128.6 world px
-const SAME_LEVEL_AIRTIME = (2 * Math.abs(JUMP_V)) / GRAVITY; // 0.857 s
-const SAME_LEVEL_RANGE = RUN_SPEED * SAME_LEVEL_AIRTIME; // 214.3 world px
-
-const ASSETS = [
-  ['player','assets/player.png'],
-  ['coin','assets/coin.png'],
-  ['saw','assets/saw_blade.png'],
-  ['spikes','assets/spikes.png'],
-  ['platform','assets/platform_tile.png'],
-  ['bg_sky','assets/bg_sky.png'],
-  ['bg_far','assets/bg_city_far.png'],
-  ['bg_near','assets/bg_city_near.png']
+/*
+ ZIGPlay Daily Run
+ Movement: hold BACK / FRONT to walk. Hold JUMP to jump.
+ No auto-run. Course is generated with conservative, calculated gaps.
+*/
+const W=800,H=600;
+const G=1400, J=-600, SPEED=260;
+const MAX_JUMP_HEIGHT=(J*J)/(2*G);                  // 128.57 px
+const SAME_HEIGHT_AIRTIME=(2*Math.abs(J))/G;        // 0.857 s
+const SAME_HEIGHT_RANGE=SPEED*SAME_HEIGHT_AIRTIME;  // 222.86 px
+const PLATFORM_W=260, PLATFORM_H=60, CENTER_STEP=350;
+const MAX_EDGE_GAP=CENTER_STEP-PLATFORM_W;           // 90 px
+const MAX_RISE=30;                                  // well below jump height
+const PLATFORM_COUNT=36;
+const ASSETS=[
+ ['player','assets/player.png'],['coin','assets/coin.png'],
+ ['saw','assets/saw_blade.png'],['spikes','assets/spikes.png'],
+ ['platform','assets/platform_tile.png'],['bg_sky','assets/bg_sky.png'],
+ ['bg_far','assets/bg_city_far.png'],['bg_near','assets/bg_city_near.png']
 ];
 
-function addAssets(scene){
-  ASSETS.forEach(([key,path]) => scene.load.image(key,path));
-}
-
-function cameraZoom(scene){
-  const w = Math.max(1, scene.scale.width);
-  const h = Math.max(1, scene.scale.height);
-  // Fill the phone screen. Portrait shows a narrower section of the level;
-  // landscape shows more horizontal distance.
-  return Math.max(w / DESIGN_W, h / DESIGN_H);
-}
-
-function makeBackground(scene){
-  scene.bgSky = scene.add.image(0,0,'bg_sky').setScrollFactor(0).setDepth(-30);
-  scene.bgFar = scene.add.tileSprite(0,0,DESIGN_W,DESIGN_H,'bg_far')
-    .setOrigin(0.5).setScrollFactor(0.12).setDepth(-20);
-  scene.bgNear = scene.add.tileSprite(0,0,DESIGN_W,DESIGN_H,'bg_near')
-    .setOrigin(0.5).setScrollFactor(0.28).setDepth(-10);
-  scene.layoutBackground();
-}
+function utcDay(){return new Date().toISOString().slice(0,10)}
+function hashString(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(seed){let a=seed>>>0;return()=>{a+=0x6D2B79F5;let t=a;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296}}
+function readSave(){try{return JSON.parse(localStorage.getItem('zigplay_daily_v2')||'{}')}catch(e){return{}}}
+function writeSave(v){try{localStorage.setItem('zigplay_daily_v2',JSON.stringify(v))}catch(e){}}
+function zoomFor(scene){return Math.max(scene.scale.width/W,scene.scale.height/H)}
+function uiCenter(scene){const z=scene.cameras.main.zoom||1;return{x:scene.scale.width/(2*z),y:scene.scale.height/(2*z),w:scene.scale.width/z,h:scene.scale.height/z}}
+function loadAssets(scene){ASSETS.forEach(([k,p])=>scene.load.image(k,p))}
 
 class MenuScene extends Phaser.Scene{
-  constructor(){super('MenuScene')}
-  preload(){addAssets(this)}
-  create(){
-    this.cameras.main.setZoom(cameraZoom(this));
-    this.panel = this.add.rectangle(0,0,DESIGN_W,DESIGN_H,0x091322,0.25).setScrollFactor(0);
-    this.title = this.add.text(0,0,'ZIGPlay',{
-      fontFamily:'monospace',fontSize:'78px',fontStyle:'bold',
-      color:'#00f5cf',stroke:'#001b23',strokeThickness:8
-    }).setOrigin(.5).setScrollFactor(0);
-    this.subtitle = this.add.text(0,0,'HIGH-DIFFICULTY SKILL ARCADE',{
-      fontFamily:'monospace',fontSize:'17px',fontStyle:'bold',
-      color:'#ffffff',stroke:'#000000',strokeThickness:4
-    }).setOrigin(.5).setScrollFactor(0);
-    this.bountyBox = this.add.rectangle(0,0,390,100,0x020812,.78)
-      .setStrokeStyle(3,0xffd447).setScrollFactor(0);
-    this.bountyLabel = this.add.text(0,0,'MONTHLY BOUNTY',{
-      fontFamily:'monospace',fontSize:'17px',color:'#b8c5d4'
-    }).setOrigin(.5).setScrollFactor(0);
-    this.bountyValue = this.add.text(0,0,'5,000 ZIG',{
-      fontFamily:'monospace',fontSize:'32px',fontStyle:'bold',color:'#ffd447'
-    }).setOrigin(.5).setScrollFactor(0);
-    this.startBox = this.add.rectangle(0,0,300,64,0x00f5cf)
-      .setStrokeStyle(3,0xffffff).setInteractive({useHandCursor:true}).setScrollFactor(0);
-    this.startText = this.add.text(0,0,'TAP TO PLAY',{
-      fontFamily:'monospace',fontSize:'24px',fontStyle:'bold',color:'#06121b'
-    }).setOrigin(.5).setScrollFactor(0);
-    this.startBox.on('pointerdown',()=>this.scene.start('GameScene'));
-    this.scale.on('resize',this.resize,this);
-    this.resize({width:this.scale.width,height:this.scale.height});
-  }
-  resize(size){
-    const w=size.width,h=size.height,z=cameraZoom(this);
-    this.cameras.main.setZoom(z);
-    const cx=w/(2*z),cy=h/(2*z);
-    this.panel.setPosition(cx,cy).setSize(w/z,h/z);
-    this.title.setPosition(cx,cy-145);
-    this.subtitle.setPosition(cx,cy-82);
-    this.bountyBox.setPosition(cx,cy+15).setSize(Math.min(390,w/z-32),100);
-    this.bountyLabel.setPosition(cx,cy-5);
-    this.bountyValue.setPosition(cx,cy+35);
-    this.startBox.setPosition(cx,cy+145).setSize(Math.min(300,w/z-36),64);
-    this.startText.setPosition(cx,cy+145);
-  }
+ constructor(){super('MenuScene')}
+ preload(){loadAssets(this)}
+ create(){
+  this.cameras.main.setZoom(zoomFor(this));
+  this.bg=this.add.image(400,300,'bg_sky').setDisplaySize(800,600).setScrollFactor(0).setDepth(-5);
+  this.add.rectangle(400,300,800,600,0x06101d,.55).setScrollFactor(0);
+  this.title=this.add.text(0,0,'ZIGPlay',{fontFamily:'monospace',fontSize:'76px',fontStyle:'bold',color:'#00f2c8',stroke:'#00131d',strokeThickness:8}).setOrigin(.5).setScrollFactor(0);
+  this.sub=this.add.text(0,0,'THE DAILY SKILL RUN',{fontFamily:'monospace',fontSize:'19px',fontStyle:'bold',color:'#ffffff'}).setOrigin(.5).setScrollFactor(0);
+  this.info=this.add.text(0,0,'HOLD BACK / FRONT TO WALK\\nHOLD JUMP TO CLEAR GAPS',{fontFamily:'monospace',fontSize:'17px',align:'center',lineSpacing:9,color:'#b8c9d8'}).setOrigin(.5).setScrollFactor(0);
+  this.challenge=this.add.text(0,0,'TODAY: '+utcDay()+'  •  COLLECT 10 ZIG COINS',{fontFamily:'monospace',fontSize:'14px',fontStyle:'bold',color:'#ffd65a',align:'center'}).setOrigin(.5).setScrollFactor(0);
+  this.play=this.add.rectangle(0,0,310,68,0x00e8bf).setStrokeStyle(3,0xffffff).setInteractive().setScrollFactor(0);
+  this.playText=this.add.text(0,0,'START DAILY RUN',{fontFamily:'monospace',fontSize:'23px',fontStyle:'bold',color:'#04131b'}).setOrigin(.5).setScrollFactor(0);
+  this.play.on('pointerdown',()=>this.scene.start('GameScene'));
+  this.scale.on('resize',this.resize,this);this.resize();
+ }
+ resize(){
+  const c=uiCenter(this);this.cameras.main.setZoom(zoomFor(this));
+  this.title.setPosition(c.x,c.y-150);this.sub.setPosition(c.x,c.y-83);
+  this.info.setPosition(c.x,c.y-5);this.challenge.setPosition(c.x,c.y+83);
+  this.play.setPosition(c.x,c.y+160).setSize(Math.min(310,c.w-36),68);
+  this.playText.setPosition(c.x,c.y+160);
+ }
 }
 
 class GameScene extends Phaser.Scene{
-  constructor(){
-    super('GameScene');
-    this.jumpV=JUMP_V;
-    this.coyoteMs=110;
-    this.bufferMs=140;
-    this.lastGrounded=-10000;
-    this.lastJumpPressed=-10000;
-    this.jumpHeld=false;
-    this.dead=false;
-    this.score=0;
-    this.coinsCollected=0;
-    this.spawn={x:100,y:450};
+ constructor(){super('GameScene');this.left=false;this.right=false;this.jumpHeld=false;this.jumpQueued=false;this.dead=false;this.lives=3;this.coins=0;this.score=0;this.checkpointIndex=0}
+ create(){
+  this.day=utcDay();this.random=rng(hashString('ZIGPlay-'+this.day));
+  this.save=readSave();this.dead=false;this.left=false;this.right=false;this.jumpHeld=false;this.jumpQueued=false;this.keyLeft=false;this.keyRight=false;this.keyJump=false;this.touchIds={left:new Set(),right:new Set(),jump:new Set()};
+  this.lives=3;this.coins=0;this.score=0;this.checkpointIndex=0;this.lastGrounded=-9999;
+  this.levelEnd=(PLATFORM_COUNT-1)*CENTER_STEP+PLATFORM_W/2+100;
+  this.physics.world.setBounds(0,0,this.levelEnd,680);
+  this.cameras.main.setBounds(0,0,this.levelEnd,680);
+  this.cameras.main.setZoom(zoomFor(this));
+
+  this.add.tileSprite(0,300,this.levelEnd+1600,600,'bg_sky').setOrigin(0,.5).setDepth(-30);
+  this.far=this.add.tileSprite(0,300,this.levelEnd+1600,600,'bg_far').setOrigin(0,.5).setScrollFactor(.12).setDepth(-20);
+  this.near=this.add.tileSprite(0,340,this.levelEnd+1600,600,'bg_near').setOrigin(0,.5).setScrollFactor(.28).setDepth(-10);
+
+  // Keep a separate body for accurate collisions; sync the artwork each frame.
+  this.player=this.add.rectangle(150,495,38,66,0xffffff,0);
+  this.physics.add.existing(this.player);
+  this.player.body.setCollideWorldBounds(true);
+  this.player.body.setMaxVelocity(400,1100);
+  this.player.body.setDragX(0);
+  this.playerSprite=this.add.sprite(150,495,'player').setDepth(12);
+  if(this.playerSprite.height)this.playerSprite.setScale(100/this.playerSprite.height);
+
+  this.platforms=this.physics.add.staticGroup();
+  this.coinsGroup=this.physics.add.group({allowGravity:false,immovable:true});
+  this.hazards=this.physics.add.staticGroup();
+  this.makeCourse();
+  this.physics.add.collider(this.player,this.platforms);
+  this.physics.add.overlap(this.player,this.coinsGroup,this.collectCoin,null,this);
+  this.physics.add.overlap(this.player,this.hazards,this.hitHazard,null,this);
+
+  this.cameras.main.startFollow(this.player,true,.14,.10);
+  this.cameras.main.setDeadzone(150,90);
+
+  this.hud=this.add.text(14,12,'SCORE 0',{fontFamily:'monospace',fontSize:'22px',fontStyle:'bold',color:'#00f2c8',stroke:'#00131d',strokeThickness:5}).setScrollFactor(0).setDepth(80);
+  this.coinHud=this.add.text(14,42,'COINS 0 / 10',{fontFamily:'monospace',fontSize:'18px',fontStyle:'bold',color:'#ffd65a',stroke:'#00131d',strokeThickness:4}).setScrollFactor(0).setDepth(80);
+  this.lifeHud=this.add.text(14,68,'LIVES ♥♥♥',{fontFamily:'monospace',fontSize:'17px',color:'#ff6682',stroke:'#00131d',strokeThickness:4}).setScrollFactor(0).setDepth(80);
+  this.progressBg=this.add.rectangle(0,0,180,8,0x243649).setOrigin(.5).setScrollFactor(0).setDepth(80);
+  this.progress=this.add.rectangle(0,0,2,8,0x00f2c8).setOrigin(0,.5).setScrollFactor(0).setDepth(81);
+  this.pauseBtn=this.add.text(0,0,'Ⅱ',{fontFamily:'monospace',fontSize:'30px',fontStyle:'bold',color:'#ffffff',backgroundColor:'#17283c',padding:{x:12,y:5}}).setOrigin(.5).setScrollFactor(0).setDepth(90).setInteractive();
+  this.pauseBtn.on('pointerdown',()=>this.togglePause());
+
+  this.controls={};
+  this.controls.back=this.makeControl(0,0,'◀  BACK',0x253b55);
+  this.controls.front=this.makeControl(0,0,'FRONT  ▶',0x087f73);
+  this.controls.jump=this.makeControl(0,0,'JUMP  ⤴',0x00d7b2);
+  this.bindHold(this.controls.back, 'left');
+  this.bindHold(this.controls.front,'right');
+  this.bindHold(this.controls.jump,'jump');
+  this.scale.on('resize',this.resize,this);this.resize();
+
+  this.input.keyboard.on('keydown-LEFT',()=>this.keyLeft=true);
+  this.input.keyboard.on('keyup-LEFT',()=>this.keyLeft=false);
+  this.input.keyboard.on('keydown-A',()=>this.keyLeft=true);
+  this.input.keyboard.on('keyup-A',()=>this.keyLeft=false);
+  this.input.keyboard.on('keydown-RIGHT',()=>this.keyRight=true);
+  this.input.keyboard.on('keyup-RIGHT',()=>this.keyRight=false);
+  this.input.keyboard.on('keydown-D',()=>this.keyRight=true);
+  this.input.keyboard.on('keyup-D',()=>this.keyRight=false);
+  this.input.keyboard.on('keydown-SPACE',()=>{this.jumpQueued=true;this.keyJump=true});
+  this.input.keyboard.on('keyup-SPACE',()=>this.keyJump=false);
+  this.input.on('pointerup',pointer=>{Object.values(this.touchIds).forEach(set=>set.delete(pointer.id));this.syncControls()});
+  this.input.on('gameout',()=>{Object.values(this.touchIds).forEach(set=>set.clear());this.syncControls()});
+ }
+
+ makeCourse(){
+  // First platform is the safe start. Every following platform has a 90px
+  // horizontal edge gap and no more than 30px rise/fall from its predecessor.
+  let previousTop=530;
+  for(let i=0;i<PLATFORM_COUNT;i++){
+   const x=150+i*CENTER_STEP;
+   if(i>0){
+    const step=Math.floor(this.random()*3)-1; // -1, 0, +1
+    previousTop=Phaser.Math.Clamp(previousTop+step*MAX_RISE,470,560);
+   }
+   const top=previousTop;
+   const y=top+PLATFORM_H/2;
+   const p=this.add.tileSprite(x,y,PLATFORM_W,PLATFORM_H,'platform').setDepth(1);
+   this.physics.add.existing(p,true);p.body.setSize(PLATFORM_W,PLATFORM_H);p.body.updateFromGameObject();this.platforms.add(p);
+
+   // Coin placed over the safe middle of most platforms.
+   if(i>0 && i%2===1){
+    const coin=this.physics.add.image(x,top-85,'coin').setDisplaySize(34,34).setDepth(5);
+    coin.body.setAllowGravity(false);coin.body.setImmovable(true);this.coinsGroup.add(coin);
+    this.tweens.add({targets:coin,y:coin.y-9,duration:800,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
+   }
+   // Hazards are spaced out, leaving room to approach and jump.
+   if(i>2 && i%5===3){
+    const hx=x+35;
+    if(i%10===3)this.addSaw(hx,top-25);
+    else this.addSpikes(hx,top-20,70);
+   }
+   // Every sixth platform is a checkpoint; it is deliberately hazard-free.
+   if(i>0 && i%6===0){
+    const flag=this.add.rectangle(x-92,top-38,7,76,0xffd65a).setOrigin(.5,1).setDepth(6);
+    this.add.triangle(x-78,top-72,0,0,35,12,0,24,0xffd65a).setOrigin(0,0).setDepth(6);
+    this.physics.add.existing(flag,true);
+    flag.body.setSize(16,90);flag.body.updateFromGameObject();
+    this.physics.add.overlap(this.player,flag,()=>{this.checkpointIndex=i;this.checkpointX=x;this.checkpointY=top-35;},null,this);
+   }
   }
+  this.checkpointX=150;this.checkpointY=495;
+ }
 
-  create(){
-    this.dead=false; this.score=0; this.coinsCollected=0;
-    this.lastGrounded=-10000; this.lastJumpPressed=-10000; this.jumpHeld=false;
-
-    this.physics.world.setBounds(0,0,5000,600);
-    makeBackground(this);
-
-    // Player collision body and visible artwork are deliberately separate,
-    // but are synchronized every frame.
-    this.player=this.add.rectangle(this.spawn.x,this.spawn.y,40,70,0xffffff,0);
-    this.physics.add.existing(this.player);
-    this.player.body.setCollideWorldBounds(true);
-    this.player.body.setMaxVelocity(500,1100);
-    this.player.body.setDragX(0);
-    this.player.body.onWorldBounds=true;
-
-    this.playerSprite=this.add.sprite(this.spawn.x,this.spawn.y,'player').setDepth(12);
-    if(this.playerSprite.height>0) this.playerSprite.setScale(105/this.playerSprite.height);
-
-    this.platforms=this.physics.add.staticGroup();
-    this.coins=this.physics.add.group({allowGravity:false,immovable:true});
-    this.hazards=this.physics.add.staticGroup();
-
-    this.buildOriginalLevel();
-    this.physics.add.collider(this.player,this.platforms);
-    this.physics.add.overlap(this.player,this.coins,this.collectCoin,null,this);
-    this.physics.add.overlap(this.player,this.hazards,this.die,null,this);
-
-    this.cameras.main.setBounds(0,0,5000,600);
-    this.cameras.main.setZoom(cameraZoom(this));
-    this.cameras.main.startFollow(this.player,true,0.12,0.08);
-    this.cameras.main.setDeadzone(180,100);
-
-    this.scoreText=this.add.text(16,14,'SCORE: 0',{
-      fontFamily:'monospace',fontSize:'25px',fontStyle:'bold',
-      color:'#00f5cf',stroke:'#001018',strokeThickness:5
-    }).setScrollFactor(0).setDepth(50);
-    this.coinText=this.add.text(16,48,'COINS: 0',{
-      fontFamily:'monospace',fontSize:'22px',fontStyle:'bold',
-      color:'#ffd447',stroke:'#001018',strokeThickness:5
-    }).setScrollFactor(0).setDepth(50);
-
-    // A visible touch target; tapping anywhere also requests a jump.
-    this.jumpButton=this.add.circle(0,0,42,0x00e9c3,.78)
-      .setStrokeStyle(4,0xffffff,.95).setScrollFactor(0).setDepth(60);
-    this.jumpButtonText=this.add.text(0,0,'JUMP',{
-      fontFamily:'monospace',fontSize:'16px',fontStyle:'bold',color:'#04151c'
-    }).setOrigin(.5).setScrollFactor(0).setDepth(61);
-
-    this.input.on('pointerdown',pointer=>{
-      if(pointer.wasTouch || pointer.pointerType==='touch' || pointer.leftButtonDown()){
-        this.lastJumpPressed=this.time.now;
-        this.jumpHeld=true;
-      }
-    });
-    this.input.on('pointerup',()=>{this.jumpHeld=false});
-    this.input.keyboard.on('keydown-SPACE',()=>{this.lastJumpPressed=this.time.now;this.jumpHeld=true});
-    this.input.keyboard.on('keyup-SPACE',()=>{this.jumpHeld=false});
-
-    this.scale.on('resize',this.resize,this);
-    this.resize({width:this.scale.width,height:this.scale.height});
-
-    this.physics.world.on('worldbounds',body=>{
-      if(body.gameObject===this.player && this.player.y>550) this.die();
-    });
+ addSaw(x,y){
+  const s=this.add.sprite(x,y,'saw').setDisplaySize(44,44).setDepth(7);
+  this.physics.add.existing(s,true);s.body.setSize(32,32);s.body.updateFromGameObject();this.hazards.add(s);
+  this.tweens.add({targets:s,angle:360,duration:1000,repeat:-1,ease:'Linear'});
+ }
+ addSpikes(x,y,w){
+  for(let n=0;n<Math.ceil(w/38);n++){
+   const s=this.add.sprite(x+n*38,y,'spikes').setDisplaySize(38,34).setDepth(7);
+   this.physics.add.existing(s,true);s.body.setSize(24,22);s.body.setOffset(7,9);s.body.updateFromGameObject();this.hazards.add(s);
   }
-
-  buildOriginalLevel(){
-    // Original platform centres, widths, hazards and coin positions retained.
-    this.addPlatform(200,580,400,60);
-    this.addCoin(460,450);
-    this.addPlatform(670,580,300,60);
-    this.addSaw(720,540);
-
-    this.addPlatform(1140,580,400,60);
-    this.addSpikes(1040,540,40);
-
-    this.addCoin(1400,450);
-    this.addPlatform(1710,580,500,60);
-    this.addSaw(1560,540);
-    this.addSaw(1750,540);
-
-    this.addPlatform(2380,580,600,60);
-    this.addSpikes(2180,540,80);
-    this.addSaw(2400,540);
-    this.addSpikes(2600,540,120);
+ }
+ makeControl(x,y,label,color){
+  const box=this.add.rectangle(x,y,150,62,color,.92).setStrokeStyle(3,0xffffff,.9).setScrollFactor(0).setDepth(100).setInteractive();
+  const txt=this.add.text(x,y,label,{fontFamily:'monospace',fontSize:'17px',fontStyle:'bold',color:'#ffffff',align:'center'}).setOrigin(.5).setScrollFactor(0).setDepth(101);
+  box.label=txt;return box;
+ }
+ bindHold(box,kind){
+  box.on('pointerdown',pointer=>{
+   this.touchIds[kind].add(pointer.id);
+   if(kind==='jump')this.jumpQueued=true;
+   this.syncControls();box.setAlpha(1);
+  });
+  box.on('pointerup',()=>box.setAlpha(.82));
+ }
+ syncControls(){
+  this.left=this.keyLeft||this.touchIds.left.size>0;
+  this.right=this.keyRight||this.touchIds.right.size>0;
+  this.jumpHeld=this.keyJump||this.touchIds.jump.size>0;
+ }
+ resize(){
+  this.cameras.main.setZoom(zoomFor(this));
+  const c=uiCenter(this),bottom=c.y+c.h/2;
+  const sideW=Math.min(155,Math.max(112,c.w*.29));
+  const jumpW=Math.min(150,Math.max(112,c.w*.28));
+  const y=bottom-47;
+  this.controls.back.setPosition(c.x-sideW*.57,y).setSize(sideW,62);
+  this.controls.back.label.setPosition(c.x-sideW*.57,y);
+  this.controls.front.setPosition(c.x+sideW*.57,y).setSize(sideW,62);
+  this.controls.front.label.setPosition(c.x+sideW*.57,y);
+  this.controls.jump.setPosition(c.x,y-78).setSize(jumpW,58);
+  this.controls.jump.label.setPosition(c.x,y-78);
+  this.pauseBtn.setPosition(c.x+c.w/2-32,c.y-c.h/2+27);
+  this.progressBg.setPosition(c.x,c.y-c.h/2+24);
+  this.progress.setPosition(c.x-90,c.y-c.h/2+24);
+ }
+ collectCoin(player,coin){
+  if(!coin.active)return;coin.destroy();this.coins++;this.score+=100;
+  this.coinHud.setText('COINS '+this.coins+' / 10');this.hud.setText('SCORE '+this.score);
+ }
+ hitHazard(){this.loseLife()}
+ loseLife(){
+  if(this.dead||this.isPaused)return;
+  this.lives--;this.lifeHud.setText('LIVES '+'♥'.repeat(Math.max(0,this.lives)));
+  if(this.lives<=0){this.finish(false);return}
+  this.player.body.reset(this.checkpointX,this.checkpointY);
+  this.player.body.setVelocity(0,0);this.playerSprite.setPosition(this.checkpointX,this.checkpointY);
+  this.cameras.main.flash(180,255,80,100);
+ }
+ togglePause(){
+  if(this.dead)return;
+  this.isPaused=!this.isPaused;
+  if(this.isPaused){this.physics.world.pause();this.tweens.pauseAll();this.pauseBtn.setText('▶')}
+  else{this.physics.world.resume();this.tweens.resumeAll();this.pauseBtn.setText('Ⅱ')}
+ }
+ finish(won){
+  if(this.dead)return;this.dead=true;
+  const best=Math.max(this.save.best||0,this.score);
+  this.save.best=best;this.save.lastPlayed=this.day;
+  if(won){
+   const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);
+   this.save.streak=(this.save.lastCompleted===yesterday)?(this.save.streak||0)+1:
+     (this.save.lastCompleted===this.day?(this.save.streak||1):1);
+   this.save.lastCompleted=this.day;
   }
-
-  addPlatform(x,y,w,h){
-    const p=this.add.tileSprite(x,y,w,h,'platform').setDepth(1);
-    this.physics.add.existing(p,true);
-    p.body.setSize(w,h);
-    p.body.updateFromGameObject();
-    this.platforms.add(p);
+  writeSave(this.save);
+  this.scene.start('ResultScene',{won,score:this.score,coins:this.coins,best,streak:this.save.streak||0});
+ }
+ update(time){
+  if(this.dead||this.isPaused)return;
+  const body=this.player.body;
+  this.syncControls();
+  const dir=(this.right?1:0)-(this.left?1:0);
+  body.setVelocityX(dir*SPEED); // absolutely no movement unless a direction is held
+  const grounded=body.blocked.down||body.touching.down;
+  if(grounded)this.lastGrounded=time;
+  if(this.jumpQueued && time-this.lastGrounded<130){
+   body.setVelocityY(J);this.lastGrounded=-9999;this.jumpQueued=false;
   }
-
-  addSaw(x,y){
-    const s=this.add.sprite(x,y,'saw').setDepth(4);
-    s.setDisplaySize(52,52);
-    this.physics.add.existing(s,true);
-    s.body.setSize(38,38);
-    s.body.updateFromGameObject();
-    this.hazards.add(s);
-    this.tweens.add({targets:s,angle:360,duration:1300,repeat:-1,ease:'Linear'});
-  }
-
-  addSpikes(x,y,width){
-    const count=Math.ceil(width/40);
-    for(let i=0;i<count;i++){
-      const s=this.add.sprite(x+i*40,y,'spikes').setDepth(4);
-      s.setDisplaySize(40,40);
-      this.physics.add.existing(s,true);
-      s.body.setSize(25,25);
-      s.body.setOffset(7,10);
-      s.body.updateFromGameObject();
-      this.hazards.add(s);
-    }
-  }
-
-  addCoin(x,y){
-    const c=this.physics.add.image(x,y,'coin').setDepth(5);
-    c.setDisplaySize(38,38);
-    c.body.setAllowGravity(false);
-    c.body.setImmovable(true);
-    this.coins.add(c);
-    this.tweens.add({targets:c,y:y-12,duration:850,yoyo:true,repeat:-1,ease:'Sine.easeInOut'});
-  }
-
-  layoutBackground(){
-    if(!this.bgSky) return;
-    const cam=this.cameras.main;
-    const z=cam.zoom||1;
-    const vw=this.scale.width/z, vh=this.scale.height/z;
-    const sx=cam.scrollX, sy=cam.scrollY;
-    this.bgSky.setPosition(vw/2, vh/2).setDisplaySize(vw,vh);
-    this.bgFar.setPosition(sx*.12+vw/2,sy*.12+vh/2).setSize(vw,vh);
-    this.bgNear.setPosition(sx*.28+vw/2,sy*.28+vh/2).setSize(vw,vh);
-  }
-
-  resize(size){
-    const z=cameraZoom(this);
-    this.cameras.main.setZoom(z);
-    const w=size.width/z,h=size.height/z;
-    this.jumpButton.setPosition(w-62,h-65);
-    this.jumpButtonText.setPosition(w-62,h-65);
-    this.layoutBackground();
-  }
-
-  collectCoin(player,coin){
-    if(!coin.active) return;
-    coin.destroy();
-    this.coinsCollected++;
-    this.score+=100;
-    this.coinText.setText('COINS: '+this.coinsCollected);
-    this.scoreText.setText('SCORE: '+this.score);
-  }
-
-  die(){
-    if(this.dead) return;
-    this.dead=true;
-    this.player.body.setVelocity(0,0);
-    this.cameras.main.shake(130,.008);
-    this.playerSprite.setVisible(false);
-    this.time.delayedCall(450,()=>{
-      this.scene.start('GameOverScene',{score:this.score,coins:this.coinsCollected});
-    });
-  }
-
-  update(time){
-    if(this.dead) return;
-    const body=this.player.body;
-
-    // Critical fix: keep horizontal velocity active in the air as well as on
-    // the ground. The old source only assigned it while grounded.
-    const speed=Math.min(RUN_SPEED+(this.player.x/200),400);
-    body.setVelocityX(speed);
-
-    const grounded=body.blocked.down || body.touching.down;
-    if(grounded) this.lastGrounded=time;
-
-    const jumpKey=this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-    if(Phaser.Input.Keyboard.JustDown(jumpKey)) this.lastJumpPressed=time;
-
-    const canJump=(time-this.lastGrounded)<=this.coyoteMs;
-    const buffered=(time-this.lastJumpPressed)<=this.bufferMs;
-    if(canJump && buffered){
-      body.setVelocityY(this.jumpV);
-      this.lastJumpPressed=-10000;
-      this.lastGrounded=-10000;
-    }
-
-    // Variable-height jump: releasing early cuts upward velocity.
-    if(body.velocity.y<0 && !this.jumpHeld && !jumpKey.isDown){
-      body.setVelocityY(body.velocity.y*.52);
-    }
-
-    this.playerSprite.setPosition(this.player.x,this.player.y);
-    if(!grounded) this.playerSprite.setAngle(body.velocity.y<0?-7:9);
-    else this.playerSprite.setAngle(0);
-
-    if(this.player.y>660) this.die();
-    if(this.player.x>3000){
-      this.scene.start('GameOverScene',{score:this.score+500,coins:this.coinsCollected,complete:true});
-    }
-    this.layoutBackground();
-  }
+  if(this.jumpQueued && time-this.lastGrounded>260)this.jumpQueued=false;
+  if(body.velocity.y<0&&!this.jumpHeld)body.setVelocityY(body.velocity.y*.55);
+  this.playerSprite.setPosition(this.player.x,this.player.y+(dir!==0&&grounded?Math.sin(time/65)*2:0));
+  this.playerSprite.setAngle(!grounded?(body.velocity.y<0?-6:8):(dir!==0?Math.sin(time/90)*2:0));
+  const c=uiCenter(this);
+  this.progress.width=Math.max(2,180*Math.min(1,this.player.x/this.levelEnd));
+  if(this.player.y>650)this.loseLife();
+  if(this.player.x>=this.levelEnd-100)this.finish(true);
+ }
 }
 
-class GameOverScene extends Phaser.Scene{
-  constructor(){super('GameOverScene')}
-  init(data){this.result=data||{}}
-  create(){
-    this.cameras.main.setZoom(cameraZoom(this));
-    this.shade=this.add.rectangle(0,0,DESIGN_W,DESIGN_H,0x020711,.88).setScrollFactor(0);
-    this.heading=this.add.text(0,0,this.result.complete?'LEVEL COMPLETE':'GAME OVER',{
-      fontFamily:'monospace',fontSize:'48px',fontStyle:'bold',
-      color:this.result.complete?'#00f5cf':'#ff4568',stroke:'#000000',strokeThickness:7
-    }).setOrigin(.5).setScrollFactor(0);
-    this.scoreLabel=this.add.text(0,0,'SCORE: '+(this.result.score||0),{
-      fontFamily:'monospace',fontSize:'34px',fontStyle:'bold',color:'#ffffff'
-    }).setOrigin(.5).setScrollFactor(0);
-    this.coinLabel=this.add.text(0,0,'COINS: '+(this.result.coins||0),{
-      fontFamily:'monospace',fontSize:'27px',color:'#ffd447'
-    }).setOrigin(.5).setScrollFactor(0);
-    this.retry=this.add.rectangle(0,0,300,64,0x00f5cf).setInteractive().setScrollFactor(0);
-    this.retryText=this.add.text(0,0,'PLAY AGAIN',{
-      fontFamily:'monospace',fontSize:'23px',fontStyle:'bold',color:'#06121b'
-    }).setOrigin(.5).setScrollFactor(0);
-    this.retry.on('pointerdown',()=>this.scene.start('GameScene'));
-    this.scale.on('resize',this.resize,this);
-    this.resize({width:this.scale.width,height:this.scale.height});
-  }
-  resize(size){
-    const z=cameraZoom(this),w=size.width/z,h=size.height/z,cx=w/2,cy=h/2;
-    this.cameras.main.setZoom(z);
-    this.shade.setPosition(cx,cy).setSize(w,h);
-    this.heading.setPosition(cx,cy-100);
-    this.scoreLabel.setPosition(cx,cy-5);
-    this.coinLabel.setPosition(cx,cy+55);
-    this.retry.setPosition(cx,cy+145).setSize(Math.min(300,w-36),64);
-    this.retryText.setPosition(cx,cy+145);
-  }
+class ResultScene extends Phaser.Scene{
+ constructor(){super('ResultScene')}
+ init(data){this.dataResult=data||{}}
+ create(){
+  this.cameras.main.setZoom(zoomFor(this));
+  this.add.rectangle(400,300,800,600,0x06101d,.94).setScrollFactor(0);
+  this.title=this.add.text(0,0,this.dataResult.won?'DAILY RUN COMPLETE':'RUN OVER',{fontFamily:'monospace',fontSize:'43px',fontStyle:'bold',color:this.dataResult.won?'#00f2c8':'#ff6682',align:'center'}).setOrigin(.5).setScrollFactor(0);
+  this.stats=this.add.text(0,0,'SCORE  '+this.dataResult.score+'\\nCOINS  '+this.dataResult.coins+' / 10\\nBEST  '+this.dataResult.best+'\\nDAILY STREAK  '+this.dataResult.streak+' DAYS',{fontFamily:'monospace',fontSize:'22px',align:'center',lineSpacing:12,color:'#ffffff'}).setOrigin(.5).setScrollFactor(0);
+  this.note=this.add.text(0,0,this.dataResult.won?'Come back tomorrow for a new daily course.':'Your checkpoint run is over. Try again and beat your best.',{fontFamily:'monospace',fontSize:'14px',align:'center',color:'#b8c9d8',wordWrap:{width:650}}).setOrigin(.5).setScrollFactor(0);
+  this.btn=this.add.rectangle(0,0,300,64,0x00e8bf).setInteractive().setScrollFactor(0);
+  this.btnText=this.add.text(0,0,'PLAY AGAIN',{fontFamily:'monospace',fontSize:'23px',fontStyle:'bold',color:'#04131b'}).setOrigin(.5).setScrollFactor(0);
+  this.btn.on('pointerdown',()=>this.scene.start('GameScene'));
+  this.scale.on('resize',this.resize,this);this.resize();
+ }
+ resize(){
+  this.cameras.main.setZoom(zoomFor(this));const c=uiCenter(this);
+  this.title.setPosition(c.x,c.y-145);this.stats.setPosition(c.x,c.y-5);
+  this.note.setPosition(c.x,c.y+112);this.btn.setPosition(c.x,c.y+190).setSize(Math.min(300,c.w-36),64);
+  this.btnText.setPosition(c.x,c.y+190);
+ }
 }
 
 const config={
-  type:Phaser.AUTO,
-  parent:'game-container',
-  width:window.innerWidth,
-  height:window.innerHeight,
-  backgroundColor:'#090d18',
-  scale:{mode:Phaser.Scale.RESIZE,parent:'game-container',autoCenter:Phaser.Scale.CENTER_BOTH},
-  physics:{default:'arcade',arcade:{gravity:{x:0,y:GRAVITY},debug:false}},
-  render:{antialias:true,pixelArt:false,roundPixels:false},
-  scene:[MenuScene,GameScene,GameOverScene]
+ type:Phaser.AUTO,parent:'game-container',width:window.innerWidth,height:window.innerHeight,
+ backgroundColor:'#07101d',
+ scale:{mode:Phaser.Scale.RESIZE,parent:'game-container',autoCenter:Phaser.Scale.CENTER_BOTH},
+ physics:{default:'arcade',arcade:{gravity:{x:0,y:G},debug:false}},
+ input:{activePointers:3},
+ render:{antialias:true,roundPixels:false},
+ scene:[MenuScene,GameScene,ResultScene]
 };
-
 const game=new Phaser.Game(config);
-
-// Keep the canvas fitted to the actual browser viewport, including mobile
-// browser chrome changes and device rotation.
 window.addEventListener('resize',()=>game.scale.resize(window.innerWidth,window.innerHeight));
-window.addEventListener('orientationchange',()=>setTimeout(
-  ()=>game.scale.resize(window.innerWidth,window.innerHeight),180
-));
-
+window.addEventListener('orientationchange',()=>setTimeout(()=>game.scale.resize(window.innerWidth,window.innerHeight),180));
 })();
 </script>
 </body>
