@@ -5,14 +5,47 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>ZIGPlay — Daily Run</title>
 <style>
-*{box-sizing:border-box}html,body,#game-container{width:100%;height:100%;margin:0;overflow:hidden;background:#07101d}
+*{box-sizing:border-box}
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:#07101d}
 body{position:fixed;inset:0;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
-#game-container{position:absolute;inset:0}canvas{display:block;touch-action:none}
+#game-stage{position:absolute;inset:0 0 112px 0;overflow:hidden;background:#07101d}
+#game-container{position:absolute;inset:0;width:100%;height:100%;overflow:hidden}
+canvas{display:block;width:100%!important;height:100%!important;touch-action:none}
+#control-dock{
+ position:absolute;left:0;right:0;bottom:0;height:112px;
+ padding:8px max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+ display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:10px;align-items:center;
+ background:linear-gradient(180deg,#0b1b2b 0%,#06101c 100%);
+ border-top:1px solid #29445c;z-index:1000;
+}
+.touch-btn{
+ min-width:0;height:68px;border:2px solid #7890a7;border-radius:14px;
+ color:#fff;font:700 15px/1 monospace;letter-spacing:.4px;
+ background:#20384f;box-shadow:0 4px 0 #0b1825,inset 0 1px 0 #ffffff22;
+ touch-action:none;-webkit-tap-highlight-color:transparent;
+}
+.touch-btn[data-action="right"]{background:#087f73;border-color:#6fffe2}
+.touch-btn[data-action="jump"]{background:#00b99c;color:#04131b;border-color:#a3ffec}
+.touch-btn.is-down{transform:translateY(3px);box-shadow:0 1px 0 #0b1825,inset 0 2px 8px #001b18}
+@media (orientation:landscape) and (max-height:520px){
+ #game-stage{inset:0 0 82px 0}
+ #control-dock{height:82px;padding-top:5px;padding-bottom:max(5px,env(safe-area-inset-bottom))}
+ .touch-btn{height:58px;font-size:14px}
+}
+@media (min-width:900px) and (pointer:fine){
+ #game-stage{inset:0}
+ #control-dock{display:none}
+}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
 <body>
-<div id="game-container"></div>
+<div id="game-stage"><div id="game-container"></div></div>
+<div id="control-dock" aria-label="Game controls">
+ <button class="touch-btn" data-action="left" type="button">◀ BACK</button>
+ <button class="touch-btn" data-action="right" type="button">FRONT ▶</button>
+ <button class="touch-btn" data-action="jump" type="button">JUMP ⤴</button>
+</div>
 <script>
 (() => {
 'use strict';
@@ -23,6 +56,8 @@ body{position:fixed;inset:0;touch-action:none;overscroll-behavior:none;user-sele
  No auto-run. Course is generated with conservative, calculated gaps.
 */
 const W=800,H=600;
+const touchInput={left:false,right:false,jump:false};
+let activeGameScene=null;
 const G=1400, J=-600, SPEED=260;
 const MAX_JUMP_HEIGHT=(J*J)/(2*G);                  // 128.57 px
 const SAME_HEIGHT_AIRTIME=(2*Math.abs(J))/G;        // 0.857 s
@@ -45,7 +80,7 @@ function readSave(){try{return JSON.parse(localStorage.getItem('zigplay_daily_v2
 function writeSave(v){try{localStorage.setItem('zigplay_daily_v2',JSON.stringify(v))}catch(e){}}
 // Fit the full 600px game height to the available browser height.
 // The visible world width then expands/contracts with the screen ratio.
-function zoomFor(scene){return Phaser.Math.Clamp(scene.scale.height/H,0.55,2.0)}
+function zoomFor(scene){return Phaser.Math.Clamp(scene.scale.height/H,0.42,1.65)}
 function uiCenter(scene){const z=scene.cameras.main.zoom||1;return{x:scene.scale.width/(2*z),y:scene.scale.height/(2*z),w:scene.scale.width/z,h:scene.scale.height/z}}
 function loadAssets(scene){ASSETS.forEach(([k,p])=>scene.load.image(k,p))}
 
@@ -82,7 +117,7 @@ class GameScene extends Phaser.Scene{
  constructor(){super('GameScene');this.left=false;this.right=false;this.jumpHeld=false;this.jumpQueued=false;this.dead=false;this.lives=3;this.coins=0;this.score=0;this.checkpointIndex=0}
  create(){
   this.day=utcDay();this.random=rng(hashString('ZIGPlay-'+this.day));
-  this.save=readSave();this.dead=false;this.left=false;this.right=false;this.jumpHeld=false;this.jumpQueued=false;this.keyLeft=false;this.keyRight=false;this.keyJump=false;this.touchIds={left:new Set(),right:new Set(),jump:new Set()};
+  this.save=readSave();this.dead=false;this.left=false;this.right=false;this.jumpHeld=false;this.jumpQueued=false;this.keyLeft=false;this.keyRight=false;this.keyJump=false;
   this.lives=3;this.coins=0;this.score=0;this.checkpointIndex=0;this.lastGrounded=-9999;
   this.levelEnd=(PLATFORM_COUNT-1)*CENTER_STEP+PLATFORM_W/2+100;
   this.physics.world.setBounds(0,-350,this.levelEnd,1200);
@@ -110,9 +145,7 @@ class GameScene extends Phaser.Scene{
   this.physics.add.overlap(this.player,this.coinsGroup,this.collectCoin,null,this);
   this.physics.add.overlap(this.player,this.hazards,this.hitHazard,null,this);
 
-  this.cameras.main.startFollow(this.player,true,.18,.18);
-  this.cameras.main.setDeadzone(0,0);
-  this.cameras.main.setFollowOffset(0,0);
+  this.cameras.main.stopFollow();
 
   this.hud=this.add.text(14,12,'SCORE 0',{fontFamily:'monospace',fontSize:'22px',fontStyle:'bold',color:'#00f2c8',stroke:'#00131d',strokeThickness:5}).setScrollFactor(0).setDepth(80);
   this.coinHud=this.add.text(14,42,'COINS 0 / 10',{fontFamily:'monospace',fontSize:'18px',fontStyle:'bold',color:'#ffd65a',stroke:'#00131d',strokeThickness:4}).setScrollFactor(0).setDepth(80);
@@ -122,17 +155,12 @@ class GameScene extends Phaser.Scene{
   this.pauseBtn=this.add.text(0,0,'Ⅱ',{fontFamily:'monospace',fontSize:'30px',fontStyle:'bold',color:'#ffffff',backgroundColor:'#17283c',padding:{x:12,y:5}}).setOrigin(.5).setScrollFactor(0).setDepth(90).setInteractive();
   this.pauseBtn.on('pointerdown',()=>this.togglePause());
 
-  this.controls={};
-  this.controls.back=this.makeControl(0,0,'◀ BACK',0x253b55);
-  this.controls.front=this.makeControl(0,0,'FRONT ▶',0x087f73);
-  this.controls.jump=this.makeControl(0,0,'JUMP ⤴',0x00d7b2);
+  this.controls=null;
+  activeGameScene=this;
   this.desktopHint=this.add.text(0,0,'MOVE:  A / ←   D / →       JUMP: SPACE',{
     fontFamily:'monospace',fontSize:'15px',fontStyle:'bold',color:'#ffffff',
     backgroundColor:'#07101dcc',padding:{x:12,y:8}
   }).setOrigin(.5).setScrollFactor(0).setDepth(100);
-  this.bindHold(this.controls.back, 'left');
-  this.bindHold(this.controls.front,'right');
-  this.bindHold(this.controls.jump,'jump');
   this.scale.on('resize',this.resize,this);this.resize();
 
   this.input.keyboard.on('keydown-LEFT',()=>this.keyLeft=true);
@@ -145,8 +173,6 @@ class GameScene extends Phaser.Scene{
   this.input.keyboard.on('keyup-D',()=>this.keyRight=false);
   this.input.keyboard.on('keydown-SPACE',()=>{this.jumpQueued=true;this.keyJump=true});
   this.input.keyboard.on('keyup-SPACE',()=>this.keyJump=false);
-  this.input.on('pointerup',pointer=>{Object.values(this.touchIds).forEach(set=>set.delete(pointer.id));this.syncControls()});
-  this.input.on('gameout',()=>{Object.values(this.touchIds).forEach(set=>set.clear());this.syncControls()});
  }
 
  makeCourse(){
@@ -199,37 +225,9 @@ class GameScene extends Phaser.Scene{
    this.physics.add.existing(s,true);s.body.setSize(24,22);s.body.setOffset(7,9);s.body.updateFromGameObject();this.hazards.add(s);
   }
  }
- makeControl(x,y,label,color){
-  const box=this.add.rectangle(x,y,150,62,color,.92).setStrokeStyle(3,0xffffff,.9).setScrollFactor(0).setDepth(100).setInteractive();
-  const txt=this.add.text(x,y,label,{fontFamily:'monospace',fontSize:'17px',fontStyle:'bold',color:'#ffffff',align:'center'}).setOrigin(.5).setScrollFactor(0).setDepth(101);
-  box.label=txt;return box;
- }
- bindHold(box,kind){
-  box.on('pointerdown',pointer=>{
-   this.touchIds[kind].add(pointer.id);
-   if(kind==='jump')this.jumpQueued=true;
-   this.syncControls();box.setAlpha(1);
-  });
-  box.on('pointerup',()=>box.setAlpha(.82));
- }
- syncControls(){
-  this.left=this.keyLeft||this.touchIds.left.size>0;
-  this.right=this.keyRight||this.touchIds.right.size>0;
-  this.jumpHeld=this.keyJump||this.touchIds.jump.size>0;
- }
  resize(){
   this.cameras.main.setZoom(zoomFor(this));
-  const c=uiCenter(this),bottom=c.y+c.h/2;
-  const sideW=Math.min(150,Math.max(82,c.w*.30));
-  const jumpW=Math.min(138,Math.max(92,c.w*.34));
-  const separation=Math.min(c.w*.25,sideW*.88);
-  const y=bottom-43;
-  this.controls.back.setPosition(c.x-separation,y).setSize(sideW,58);
-  this.controls.back.label.setPosition(c.x-separation,y);
-  this.controls.front.setPosition(c.x+separation,y).setSize(sideW,58);
-  this.controls.front.label.setPosition(c.x+separation,y);
-  this.controls.jump.setPosition(c.x,y-75).setSize(jumpW,54);
-  this.controls.jump.label.setPosition(c.x,y-75);
+  const c=uiCenter(this);
   this.pauseBtn.setPosition(c.x+c.w/2-30,c.y-c.h/2+30);
   this.progressBg.setPosition(c.x,c.y-c.h/2+24);
   this.progress.setPosition(c.x-90,c.y-c.h/2+24);
@@ -269,7 +267,11 @@ class GameScene extends Phaser.Scene{
  update(time){
   if(this.dead||this.isPaused)return;
   const body=this.player.body;
-  this.syncControls();
+  this.left=touchInput.left||this.keyLeft;
+  this.right=touchInput.right||this.keyRight;
+  this.jumpHeld=touchInput.jump||this.keyJump;
+  if(touchInput.jump && !this._jumpWasDown)this.jumpQueued=true;
+  this._jumpWasDown=touchInput.jump;
   const dir=(this.right?1:0)-(this.left?1:0);
   body.setVelocityX(dir*SPEED); // absolutely no movement unless a direction is held
   const grounded=body.blocked.down||body.touching.down;
@@ -281,6 +283,16 @@ class GameScene extends Phaser.Scene{
   if(body.velocity.y<0&&!this.jumpHeld)body.setVelocityY(body.velocity.y*.55);
   this.playerSprite.setPosition(this.player.x,this.player.y+(dir!==0&&grounded?Math.sin(time/65)*2:0));
   this.playerSprite.setAngle(!grounded?(body.velocity.y<0?-6:8):(dir!==0?Math.sin(time/90)*2:0));
+  // Keep the runner comfortably inside the visible playfield on every aspect ratio.
+  const cam=this.cameras.main;
+  const viewW=this.scale.width/cam.zoom;
+  const viewH=this.scale.height/cam.zoom;
+  const minX=cam.getBounds().x;
+  const maxX=cam.getBounds().right-viewW;
+  const minY=cam.getBounds().y;
+  const maxY=cam.getBounds().bottom-viewH;
+  cam.scrollX=Phaser.Math.Clamp(this.player.x-viewW*.36,minX,maxX);
+  cam.scrollY=Phaser.Math.Clamp(this.player.y-viewH*.60,minY,maxY);
   const c=uiCenter(this);
   this.progress.width=Math.max(2,180*Math.min(1,this.player.x/this.levelEnd));
   if(this.player.y>650)this.loseLife();
@@ -312,8 +324,11 @@ class ResultScene extends Phaser.Scene{
  }
 }
 
+const stage=document.getElementById('game-stage');
+const getStageSize=()=>({width:Math.max(320,window.innerWidth),height:Math.max(240,stage.clientHeight)});
+const initialSize=getStageSize();
 const config={
- type:Phaser.AUTO,parent:'game-container',width:window.innerWidth,height:window.innerHeight,
+ type:Phaser.AUTO,parent:'game-container',width:initialSize.width,height:initialSize.height,
  backgroundColor:'#07101d',
  scale:{mode:Phaser.Scale.RESIZE,parent:'game-container',autoCenter:Phaser.Scale.CENTER_BOTH},
  physics:{default:'arcade',arcade:{gravity:{x:0,y:G},debug:false}},
@@ -322,8 +337,37 @@ const config={
  scene:[MenuScene,GameScene,ResultScene]
 };
 const game=new Phaser.Game(config);
-window.addEventListener('resize',()=>game.scale.resize(window.innerWidth,window.innerHeight));
-window.addEventListener('orientationchange',()=>setTimeout(()=>game.scale.resize(window.innerWidth,window.innerHeight),180));
+function resizeGame(){
+ const s=getStageSize();
+ game.scale.resize(s.width,s.height);
+}
+window.addEventListener('resize',resizeGame);
+window.addEventListener('orientationchange',()=>setTimeout(resizeGame,220));
+if(window.visualViewport)window.visualViewport.addEventListener('resize',resizeGame);
+
+// Real DOM buttons remain a fixed size in CSS pixels and never inherit camera zoom.
+document.querySelectorAll('.touch-btn').forEach(btn=>{
+ const action=btn.dataset.action;
+ const down=e=>{
+  e.preventDefault();
+  touchInput[action]=true;
+  btn.classList.add('is-down');
+  try{btn.setPointerCapture(e.pointerId)}catch(_){}
+ };
+ const up=e=>{
+  e.preventDefault();
+  touchInput[action]=false;
+  btn.classList.remove('is-down');
+ };
+ btn.addEventListener('pointerdown',down);
+ btn.addEventListener('pointerup',up);
+ btn.addEventListener('pointercancel',up);
+ btn.addEventListener('lostpointercapture',up);
+});
+window.addEventListener('blur',()=>{
+ touchInput.left=touchInput.right=touchInput.jump=false;
+ document.querySelectorAll('.touch-btn').forEach(b=>b.classList.remove('is-down'));
+});
 })();
 </script>
 </body>
