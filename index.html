@@ -3,408 +3,788 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-<title>ZIGPlay - Joystick Platformer</title>
+<meta name="theme-color" content="#07111f" />
+<title>ZIGPlay — Premium Platformer</title>
 <style>
-  * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { 
-    width: 100%; height: 100%; background: #0f0f1a; overflow: hidden; 
-    font-family: monospace; touch-action: none; -webkit-user-select: none; user-select: none;
+  :root {
+    --bg: #07111f;
+    --panel: rgba(9, 22, 38, .94);
+    --panel-soft: rgba(13, 31, 50, .82);
+    --line: rgba(119, 179, 208, .22);
+    --cyan: #45f0d0;
+    --cyan-2: #10b9d5;
+    --gold: #ffd36b;
+    --white: #f4f8fb;
+    --muted: #91a7b9;
+    --danger: #ff657e;
   }
-  #game-container { 
-    position: absolute; top: 0; left: 0; width: 100vw; height: 100dvh; 
-    display: flex; justify-content: center; align-items: center; 
+
+  * { box-sizing: border-box; }
+  html, body {
+    width: 100%; height: 100%; margin: 0; overflow: hidden;
+    background: radial-gradient(ellipse at 50% 0%, #102b40 0%, #07111f 58%, #040a12 100%);
+    color: var(--white);
+    font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #game-container {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
   }
   canvas { display: block; }
+  #game-container canvas {
+    max-width: 100vw; max-height: 100dvh;
+    image-rendering: pixelated;
+  }
+
+  /* Premium DOM overlays sit above the Phaser canvas. */
+  .screen {
+    position: fixed; inset: 0; z-index: 20; display: none;
+    align-items: center; justify-content: center;
+    padding: max(18px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right))
+             max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    background: rgba(3, 9, 17, .72);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .screen.visible { display: flex; }
+  .panel {
+    width: min(92vw, 520px); max-height: 92dvh; overflow: auto;
+    padding: clamp(22px, 4vw, 34px);
+    border: 1px solid rgba(105, 217, 220, .24);
+    border-radius: 24px;
+    background: linear-gradient(145deg, rgba(16, 39, 59, .98), rgba(7, 17, 31, .98));
+    box-shadow: 0 24px 90px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.06);
+    text-align: center;
+  }
+  .brand {
+    display: inline-flex; align-items: center; gap: 10px;
+    color: var(--cyan); font-size: 13px; font-weight: 800;
+    letter-spacing: .24em; text-transform: uppercase;
+  }
+  .brand-mark {
+    width: 26px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+    border: 1px solid rgba(69,240,208,.55); border-radius: 8px;
+    box-shadow: 0 0 22px rgba(69,240,208,.16);
+  }
+  h1 {
+    margin: 14px 0 8px; font-size: clamp(42px, 8vw, 68px);
+    line-height: .98; letter-spacing: -.065em; font-weight: 900;
+  }
+  h1 span { color: var(--cyan); }
+  .subtitle { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 0 auto 22px; max-width: 370px; }
+  .reward {
+    margin: 20px 0 22px; padding: 16px 18px; border: 1px solid rgba(255,211,107,.25);
+    border-radius: 16px; background: linear-gradient(120deg, rgba(255,211,107,.10), rgba(255,211,107,.025));
+  }
+  .reward-label { color: #b8c5cf; font-size: 10px; font-weight: 800; letter-spacing: .2em; }
+  .reward-value { color: var(--gold); font-size: 30px; font-weight: 900; margin-top: 5px; letter-spacing: -.04em; }
+  .actions { display: flex; flex-direction: column; gap: 10px; }
+  .btn {
+    min-height: 54px; width: 100%; border: 0; border-radius: 14px; padding: 0 20px;
+    font: inherit; font-size: 14px; font-weight: 850; letter-spacing: .08em;
+    cursor: pointer; touch-action: manipulation; transition: transform .14s ease, filter .14s ease, background .14s ease;
+  }
+  .btn:active { transform: scale(.985); filter: brightness(1.08); }
+  .btn-primary {
+    color: #03151a; background: linear-gradient(105deg, #64f5d6, #23c7dc);
+    box-shadow: 0 8px 28px rgba(35,199,220,.2), inset 0 1px 0 rgba(255,255,255,.5);
+  }
+  .btn-secondary { color: var(--white); background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 20px 0; }
+  .stat { padding: 14px; border-radius: 14px; background: rgba(255,255,255,.045); border: 1px solid var(--line); }
+  .stat small { display: block; color: var(--muted); font-size: 10px; letter-spacing: .16em; font-weight: 800; }
+  .stat strong { display: block; margin-top: 5px; font-size: 25px; }
+  .stat.gold strong { color: var(--gold); }
+  .stat.cyan strong { color: var(--cyan); }
+  .hint { color: #8198aa; font-size: 11px; line-height: 1.5; margin-top: 16px; }
+
+  /* Lightweight fallback warning for portrait orientation. */
+  #rotate-hint {
+    display: none; position: fixed; z-index: 30; left: 50%; top: 12px; transform: translateX(-50%);
+    padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px;
+    color: #c8d7e1; background: rgba(4,12,22,.85); font-size: 11px; white-space: nowrap;
+  }
+  @media (orientation: portrait) and (max-width: 700px) {
+    #rotate-hint { display: block; }
+  }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
 <body>
 <div id="game-container"></div>
+<div id="rotate-hint">For the best experience, rotate your device to landscape.</div>
+
+<div id="pause-screen" class="screen" aria-hidden="true">
+  <div class="panel">
+    <div class="brand"><span class="brand-mark">✦</span> ZIGPLAY</div>
+    <h1>PAUSED<span>.</span></h1>
+    <p class="subtitle">Take a breath. Your run is waiting.</p>
+    <div class="actions">
+      <button id="resume-btn" class="btn btn-primary">RESUME GAME</button>
+      <button id="restart-btn" class="btn btn-secondary">RESTART RUN</button>
+      <button id="menu-btn" class="btn btn-secondary">MAIN MENU</button>
+    </div>
+  </div>
+</div>
+
+<div id="gameover-screen" class="screen" aria-hidden="true">
+  <div class="panel">
+    <div class="brand"><span class="brand-mark">✦</span> ZIGPLAY</div>
+    <h1>RUN <span>ENDED.</span></h1>
+    <p class="subtitle">Every attempt gets you closer. Ready for another run?</p>
+    <div class="stats">
+      <div class="stat cyan"><small>FINAL SCORE</small><strong id="final-score">0</strong></div>
+      <div class="stat gold"><small>ZIG COINS</small><strong id="final-coins">0</strong></div>
+    </div>
+    <div class="actions">
+      <button id="again-btn" class="btn btn-primary">PLAY AGAIN</button>
+      <button id="gameover-menu-btn" class="btn btn-secondary">MAIN MENU</button>
+    </div>
+  </div>
+</div>
+
 <script>
-// ==========================================
-// SCENE 1: MENU
-// ==========================================
-class MenuScene extends Phaser.Scene {
+(() => {
+  'use strict';
+
+  const GAME_W = 800;
+  const GAME_H = 600;
+  const WORLD_W = 16000;
+  const WORLD_H = 900;
+
+  const pauseScreen = document.getElementById('pause-screen');
+  const gameoverScreen = document.getElementById('gameover-screen');
+  const showScreen = (el) => { el.classList.add('visible'); el.setAttribute('aria-hidden', 'false'); };
+  const hideScreen = (el) => { el.classList.remove('visible'); el.setAttribute('aria-hidden', 'true'); };
+
+  // Daily challenges rotate by UTC date and are stored locally on this device.
+  const DAILY_CHALLENGES = [
+    { id: 'coins', title: 'COIN COLLECTOR', description: 'Collect 5 ZIG coins in one run.', target: 5, reward: 250 },
+    { id: 'distance', title: 'GO THE DISTANCE', description: 'Reach 12,000 metres in one run.', target: 12000, reward: 300 },
+    { id: 'score', title: 'SCORE HUNTER', description: 'Earn 500 points in one run.', target: 500, reward: 250 }
+  ];
+  const utcDay = () => new Date().toISOString().slice(0, 10);
+  const dayNumber = (dateString) => Math.floor(Date.parse(dateString + 'T00:00:00Z') / 86400000);
+  const todaysChallenge = () => DAILY_CHALLENGES[((dayNumber(utcDay()) % DAILY_CHALLENGES.length) + DAILY_CHALLENGES.length) % DAILY_CHALLENGES.length];
+  const readDailyState = () => {
+    try { return JSON.parse(localStorage.getItem('zigplay_daily_v1') || '{}'); }
+    catch (_) { return {}; }
+  };
+  const writeDailyState = (state) => {
+    try { localStorage.setItem('zigplay_daily_v1', JSON.stringify(state)); } catch (_) {}
+  };
+  const dailyIsComplete = () => readDailyState().completedDate === utcDay();
+
+  let gameRef = null;
+
+  function startScene(sceneName) {
+    hideScreen(pauseScreen);
+    hideScreen(gameoverScreen);
+    if (gameRef) {
+      const active = gameRef.scene.getScenes(true)[0];
+      if (active && active.scene.key === 'GameScene') {
+        gameRef.scene.stop('GameScene');
+      }
+      gameRef.scene.start(sceneName);
+    }
+  }
+
+  document.getElementById('resume-btn').addEventListener('click', () => {
+    hideScreen(pauseScreen);
+    const scene = gameRef && gameRef.scene.getScene('GameScene');
+    if (scene) scene.setPaused(false);
+  });
+  document.getElementById('restart-btn').addEventListener('click', () => startScene('GameScene'));
+  document.getElementById('menu-btn').addEventListener('click', () => startScene('MenuScene'));
+  document.getElementById('again-btn').addEventListener('click', () => startScene('GameScene'));
+  document.getElementById('gameover-menu-btn').addEventListener('click', () => startScene('MenuScene'));
+
+  // ==========================================
+  // SCENE 1: MENU
+  // ==========================================
+  class MenuScene extends Phaser.Scene {
     constructor() { super('MenuScene'); }
+
     preload() {
-        this.load.image('bg_sky', 'assets/bg_sky.png');
-        this.load.image('bg_far', 'assets/bg_city_far.png');
-        this.load.image('bg_near', 'assets/bg_city_near.png');
+      this.load.image('bg_sky', 'assets/bg_sky.png');
+      this.load.image('bg_far', 'assets/bg_city_far.png');
+      this.load.image('bg_near', 'assets/bg_city_near.png');
     }
+
     create() {
-        this.add.image(400, 300, 'bg_sky').setScrollFactor(0);
-        this.add.tileSprite(0, 300, 800, 600, 'bg_far').setOrigin(0, 0.5).setScrollFactor(0.1);
-        this.add.tileSprite(0, 350, 800, 600, 'bg_near').setOrigin(0, 0.5).setScrollFactor(0.3);
+      this.add.image(GAME_W / 2, GAME_H / 2, 'bg_sky').setDisplaySize(GAME_W, GAME_H).setScrollFactor(0);
+      this.add.tileSprite(0, 300, GAME_W, GAME_H, 'bg_far')
+        .setOrigin(0, 0.5).setScrollFactor(0.1).setAlpha(.85);
+      this.add.tileSprite(0, 350, GAME_W, GAME_H, 'bg_near')
+        .setOrigin(0, 0.5).setScrollFactor(0.3).setAlpha(.95);
 
-        this.add.text(400, 150, 'ZIGPlay', { fontSize: '80px', color: '#00ffcc', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 8 }).setOrigin(0.5);
-        
-        const box = this.add.rectangle(400, 350, 400, 100, 0x000000, 0.7).setStrokeStyle(4, 0xffd700);
-        this.add.text(400, 330, 'MONTHLY BOUNTY', { fontSize: '18px', color: '#aaa', fontFamily: 'monospace' }).setOrigin(0.5);
-        this.add.text(400, 370, '5,000 ZIG', { fontSize: '32px', color: '#ffd700', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
+      // Dark overlay improves title contrast without changing supplied art.
+      this.add.rectangle(GAME_W / 2, GAME_H / 2, GAME_W, GAME_H, 0x061321, .32);
+      this.add.text(400, 132, 'ZIG', {
+        fontFamily: 'Arial, sans-serif', fontSize: '76px', fontStyle: '900',
+        color: '#f5fbff', stroke: '#061321', strokeThickness: 7
+      }).setOrigin(0.5);
+      this.add.text(400, 197, 'PLAY', {
+        fontFamily: 'Arial, sans-serif', fontSize: '29px', fontStyle: 'bold',
+        color: '#45f0d0', letterSpacing: 12
+      }).setOrigin(0.5);
 
-        const startBtn = this.add.rectangle(400, 480, 300, 60, 0x00ffcc).setInteractive({ useHandCursor: true });
-        this.add.text(400, 480, 'TAP TO PLAY', { fontSize: '24px', color: '#000', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
+      const card = this.add.rectangle(400, 382, 360, 104, 0x071827, .88)
+        .setStrokeStyle(1, 0x4bdcc9, .5);
+      card.setDepth(2);
+      this.add.text(400, 358, 'MONTHLY BOUNTY', {
+        fontFamily: 'Arial, sans-serif', fontSize: '12px', fontStyle: 'bold',
+        color: '#9db4c5', letterSpacing: 4
+      }).setOrigin(.5).setDepth(3);
+      this.add.text(400, 399, '5,000 ZIG', {
+        fontFamily: 'Arial, sans-serif', fontSize: '32px', fontStyle: 'bold',
+        color: '#ffd36b'
+      }).setOrigin(.5).setDepth(3);
 
-        startBtn.on('pointerdown', () => { this.scene.start('GameScene'); });
-    }
-}
+      const start = this.add.container(400, 505);
+      const btn = this.add.rectangle(0, 0, 270, 60, 0x45f0d0, 1)
+        .setStrokeStyle(1, 0xc4fff3, .8).setInteractive({ useHandCursor: true });
+      const label = this.add.text(0, 0, 'START RUN', {
+        fontFamily: 'Arial, sans-serif', fontSize: '17px', fontStyle: 'bold',
+        color: '#04151a', letterSpacing: 3
+      }).setOrigin(.5);
+      start.add([btn, label]);
+      btn.on('pointerover', () => btn.setFillStyle(0x7cffe5));
+      btn.on('pointerout', () => btn.setFillStyle(0x45f0d0));
+      btn.on('pointerdown', () => this.scene.start('GameScene'));
 
-// ==========================================
-// SCENE 2: GAME (JOYSTICK CONTROLS)
-// ==========================================
-class GameScene extends Phaser.Scene {
-  constructor() {
-    super('GameScene');
-    this.JUMP_V = -550;
-    this.MOVE_SPEED = 250;
-    this.COYOTE = 100;
-    this.BUFFER = 120;
-    this.CUT_MULT = 0.45;
-    this.lastGrounded = -1e9;
-    this.lastJumpPress = -1e9;
-    this.isDead = false;
-    this.score = 0;
-    this.coinCount = 0;
-    this.spawnPoint = { x: 100, y: 450 };
-  }
+      const daily = todaysChallenge();
+      const dailyState = readDailyState();
+      const streak = Number(dailyState.streak || 0);
+      const doneToday = dailyIsComplete();
+      const dailyCard = this.add.rectangle(400, 265, 360, 62, 0x071827, .82)
+        .setStrokeStyle(1, doneToday ? 0x45f0d0 : 0x54788c, .45);
+      this.add.text(400, 247, doneToday ? 'DAILY CHALLENGE COMPLETE' : 'TODAY’S DAILY CHALLENGE', {
+        fontFamily: 'Arial, sans-serif', fontSize: '10px', fontStyle: 'bold',
+        color: doneToday ? '#45f0d0' : '#9db4c5', letterSpacing: 2
+      }).setOrigin(.5);
+      this.add.text(400, 270, doneToday ? 'Nice work. Come back whenever you like.' : daily.title + '  ·  ' + daily.description, {
+        fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#edf7fb',
+        align: 'center', wordWrap: { width: 325 }
+      }).setOrigin(.5);
+      this.add.text(400, 304, 'STREAK  ' + streak + ' DAYS     •     BONUS  ' + daily.reward + ' PTS', {
+        fontFamily: 'Arial, sans-serif', fontSize: '10px', fontStyle: 'bold',
+        color: '#ffd36b', letterSpacing: 1
+      }).setOrigin(.5);
 
-  preload() {
-    this.load.image('player', 'assets/player.png');
-    this.load.image('coin', 'assets/coin.png');
-    this.load.image('saw', 'assets/saw_blade.png');
-    this.load.image('spikes', 'assets/spikes.png');
-    this.load.image('platform', 'assets/platform_tile.png');
-    this.load.image('bg_sky', 'assets/bg_sky.png');
-    this.load.image('bg_far', 'assets/bg_city_far.png');
-    this.load.image('bg_near', 'assets/bg_city_near.png');
-  }
-
-  create() {
-    this.isDead = false;
-    this.score = 0;
-    this.coinCount = 0;
-    
-    // Auto-transparent background
-    const originalTexture = this.textures.get('player').getSourceImage();
-    const canvas = document.createElement('canvas');
-    canvas.width = originalTexture.width;
-    canvas.height = originalTexture.height;
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(originalTexture, 0, 0);
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    const data = imageData.data;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i] > 240 && data[i+1] > 240 && data[i+2] > 240) { data[i+3] = 0; }
-    }
-    ctx.putImageData(imageData, 0, 0);
-    this.textures.addCanvas('player_clean', canvas);
-
-    // Backgrounds
-    this.add.image(400, 300, 'bg_sky').setScrollFactor(0).setDepth(-3);
-    this.bgFar = this.add.tileSprite(0, 300, 800, 600, 'bg_far').setOrigin(0, 0.5).setScrollFactor(0.1).setDepth(-2);
-    this.bgNear = this.add.tileSprite(0, 350, 800, 600, 'bg_near').setOrigin(0, 0.5).setScrollFactor(0.3).setDepth(-1);
-
-    // Player
-    const pBody = this.add.rectangle(this.spawnPoint.x, this.spawnPoint.y, 40, 70, 0x000000, 0);
-    this.physics.add.existing(pBody);
-    this.player = pBody;
-    this.player.body.setCollideWorldBounds(true);
-    this.player.body.onWorldBounds = true;
-    this.physics.world.on('worldbounds', () => {
-        if (this.player.y > 550) this.die(); 
-    });
-    
-    this.playerSprite = this.add.sprite(this.spawnPoint.x, this.spawnPoint.y, 'player_clean');
-    this.playerSprite.setScale(120 / this.playerSprite.height);
-    this.playerSprite.setDepth(10);
-
-    // Groups
-    this.platforms = this.physics.add.staticGroup();
-    this.coins = this.physics.add.staticGroup();
-    this.hazards = this.physics.add.staticGroup();
-
-    this.physics.add.collider(this.player, this.platforms);
-    this.physics.add.overlap(this.player, this.coins, this.collectCoin, undefined, this);
-    this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
-
-    // Camera
-    this.physics.world.setBounds(0, 0, 10000, 600); 
-    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
-    this.cameras.main.setFollowOffset(-150, 0); 
-    this.cameras.main.setBounds(0, 0, 10000, 600);
-
-    // --- LEVEL DESIGN ---
-    this.addPlatform(200, 580, 400, 60); 
-    this.addCoin(460, 450); 
-    this.addPlatform(670, 580, 300, 60); 
-    this.addSaw(720, 540); 
-    this.addPlatform(1140, 580, 400, 60);
-    this.addHazardSpikes(1040, 540, 40); 
-    this.addCoin(1400, 450); 
-    this.addPlatform(1710, 580, 500, 60);
-    this.addSaw(1560, 540);
-    this.addSaw(1750, 540); 
-    this.addPlatform(2380, 580, 600, 60);
-    this.addHazardSpikes(2180, 540, 80);
-    this.addPlatform(3000, 500, 300, 30); 
-    this.addCoin(3000, 400);
-    this.addCoin(3100, 400);
-    this.addSaw(3200, 460);
-    this.addPlatform(3500, 580, 500, 60);
-    this.addHazardSpikes(3400, 540, 60);
-    this.addHazardSpikes(3700, 540, 60);
-    this.addPlatform(4200, 450, 200, 30);
-    this.addPlatform(4600, 350, 200, 30);
-    this.addPlatform(5000, 580, 800, 60);
-    this.addCoin(4200, 350);
-    this.addCoin(4600, 250);
-    this.addSaw(4800, 540);
-    this.addSaw(5100, 540);
-    this.addSaw(5300, 540);
-    this.addPlatform(6000, 580, 1000, 60);
-    this.addHazardSpikes(6200, 540, 120);
-    this.addHazardSpikes(6500, 540, 120);
-    this.addHazardSpikes(6800, 540, 120);
-    this.addPlatform(7300, 500, 150, 30);
-    this.addPlatform(7600, 400, 150, 30);
-    this.addPlatform(7900, 300, 150, 30);
-    this.addPlatform(8300, 580, 1500, 60); 
-    this.addSaw(8500, 540);
-    this.addSaw(8800, 540);
-
-    // Controls & UI
-    this.setupControls();
-
-    this.scoreText = this.add.text(20, 20, 'SCORE: 0', { fontSize: '32px', color: '#00ffcc', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setScrollFactor(0).setDepth(20);
-    this.coinText = this.add.text(20, 60, 'COINS: 0', { fontSize: '32px', color: '#ffd700', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setScrollFactor(0).setDepth(20);
-
-    // Particles
-    this.dustEmitter = this.add.particles(0, 0, 'player_clean', { speed: { min: 20, max: 100 }, angle: { min: 0, max: 360 }, scale: { start: 0.1, end: 0 }, alpha: { start: 0.5, end: 0 }, lifespan: 300, quantity: 5, tint: 0xffffff }).setDepth(5);
-    this.trailEmitter = this.add.particles(0, 0, 'player_clean', { speed: { min: 10, max: 50 }, angle: { min: 160, max: 200 }, scale: { start: 0.3, end: 0 }, alpha: { start: 0.4, end: 0 }, lifespan: 200, quantity: 1, tint: 0x00d4ff }).setDepth(4);
-  }
-
-  setupControls() {
-    // 1. Keyboard
-    this.cursors = this.input.keyboard.createCursorKeys();
-    this.keyA = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
-    this.keyD = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
-    this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-
-    // 2. Mobile Joystick Variables
-    this.joystickX = 0; // -1 to 1 (left to right)
-    this.isJumpDown = false;
-
-    // --- VIRTUAL JOYSTICK GRAPHICS ---
-    const baseX = 100;
-    const baseY = 500;
-    const baseRadius = 60;
-
-    // Joystick Base
-    this.add.circle(baseX, baseY, baseRadius, 0x000000, 0.3).setStrokeStyle(2, 0xffffff, 0.5).setScrollFactor(0).setDepth(30);
-    
-    // Joystick Thumb (The part you drag)
-    this.thumb = this.add.circle(baseX, baseY, 30, 0x00ffcc, 0.8).setScrollFactor(0).setDepth(31);
-
-    // Make the thumb draggable
-    this.thumb.setInteractive({ draggable: true });
-    
-    // When dragging starts
-    this.thumb.on('dragstart', () => {
-        this.thumb.setFillStyle(0x00ffcc, 1);
-    });
-
-    // When dragging
-    this.thumb.on('drag', (pointer, dragX, dragY) => {
-        // Calculate distance from center to prevent dragging outside the base
-        const distance = Phaser.Math.Distance.Between(baseX, baseY, dragX, dragY);
-        const maxDistance = baseRadius - 10; // Keep it inside the ring
-
-        if (distance <= maxDistance) {
-            this.thumb.x = dragX;
-            this.thumb.y = dragY;
-        } else {
-            // Clamp to the edge of the ring
-            const angle = Phaser.Math.Angle.Between(baseX, baseY, dragX, dragY);
-            this.thumb.x = baseX + Math.cos(angle) * maxDistance;
-            this.thumb.y = baseY + Math.sin(angle) * maxDistance;
-        }
-
-        // Calculate the horizontal push (Left/Right)
-        // We divide by maxDistance to get a value between -1 and 1
-        this.joystickX = (this.thumb.x - baseX) / maxDistance;
-    });
-
-    // When dragging stops (lift finger)
-    this.thumb.on('dragend', () => {
-        // Snap back to center
-        this.thumb.x = baseX;
-        this.thumb.y = baseY;
-        this.thumb.setFillStyle(0x00ffcc, 0.8);
-        this.joystickX = 0;
-    });
-
-    // --- JUMP BUTTON ---
-    const jumpBtn = this.add.circle(720, 500, 45, 0xffffff, 0.2).setInteractive().setScrollFactor(0).setDepth(30);
-    this.add.text(720, 500, '▲', { fontSize: '32px', color: '#fff', fontFamily: 'monospace' }).setOrigin(0.5).setScrollFactor(0).setDepth(31);
-    
-    jumpBtn.on('pointerdown', () => { 
-        jumpBtn.setFillStyle(0xffffff, 0.5);
-        this.isJumpDown = true; 
-        this.lastJumpPress = this.time.now; 
-    });
-    jumpBtn.on('pointerup', () => { 
-        jumpBtn.setFillStyle(0xffffff, 0.2);
-        this.isJumpDown = false; 
-    });
-    jumpBtn.on('pointerout', () => { 
-        jumpBtn.setFillStyle(0xffffff, 0.2);
-        this.isJumpDown = false; 
-    });
-  }
-
-  addPlatform(x, y, w, h) {
-    const p = this.add.tileSprite(x, y, w, h, 'platform');
-    this.platforms.add(p);
-  }
-  
-  addSaw(x, y) {
-    const saw = this.add.sprite(x, y, 'saw');
-    saw.setScale(50 / saw.height); 
-    this.physics.add.existing(saw, true);
-    saw.body.setSize(saw.width * 0.7, saw.height * 0.7); 
-    this.hazards.add(saw);
-    this.tweens.add({ targets: saw, angle: 360, duration: 1500, repeat: -1, ease: 'Linear' });
-  }
-  
-  addHazardSpikes(x, y, width) {
-    const count = Math.ceil(width / 40); 
-    for(let i=0; i<count; i++) {
-        const spike = this.add.sprite(x + (i*40), y, 'spikes');
-        spike.setScale(40 / spike.height); 
-        this.physics.add.existing(spike, true);
-        spike.body.setSize(spike.width * 0.6, spike.height * 0.6);
-        spike.body.setOffset(10, 10);
-        this.hazards.add(spike);
+      this.add.text(400, 572, 'MOVE  •  JUMP  •  COLLECT  •  SURVIVE', {
+        fontFamily: 'Arial, sans-serif', fontSize: '11px', color: '#b4c8d6',
+        letterSpacing: 2
+      }).setOrigin(.5);
     }
   }
-  
-  addCoin(x, y) {
-    const c = this.add.sprite(x, y, 'coin');
-    c.setScale(40 / c.height); 
-    this.physics.add.existing(c, true);
-    this.coins.add(c);
-    this.tweens.add({ targets: c, y: y - 10, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
-  }
 
-  update(time) {
-    this.playerSprite.x = this.player.x;
-    this.playerSprite.y = this.player.y;
-    
-    if (this.bgFar) this.bgFar.tilePositionX = this.cameras.main.scrollX * 0.1;
-    if (this.bgNear) this.bgNear.tilePositionX = this.cameras.main.scrollX * 0.3;
-
-    if (this.isDead) return;
-    const body = this.player.body;
-
-    // --- MOVEMENT LOGIC ---
-    // Keyboard inputs (-1, 0, or 1)
-    let kbMove = 0;
-    if (this.cursors.left.isDown || this.keyA.isDown) kbMove = -1;
-    if (this.cursors.right.isDown || this.keyD.isDown) kbMove = 1;
-
-    // Combine Keyboard and Joystick
-    // If joystick is pushed slightly, it moves slowly. Pushed all the way, it moves fast!
-    let finalMove = kbMove !== 0 ? kbMove : this.joystickX;
-
-    // Apply velocity
-    body.setVelocityX(finalMove * this.MOVE_SPEED);
-
-    // Flip sprite based on movement direction
-    if (finalMove < -0.1) this.playerSprite.setFlipX(true);
-    else if (finalMove > 0.1) this.playerSprite.setFlipX(false);
-
-    // --- JUMP LOGIC ---
-    if (body.blocked.down) this.lastGrounded = time;
-    if (Phaser.Input.Keyboard.JustDown(this.jumpKey)) this.lastJumpPress = time;
-
-    const grounded = time - this.lastGrounded <= this.COYOTE;
-    const buffered = time - this.lastJumpPress <= this.BUFFER;
-    
-    if (grounded && buffered) {
-      body.setVelocityY(this.JUMP_V);
-      this.lastJumpPress = -1e9;
+  // ==========================================
+  // SCENE 2: GAME
+  // ==========================================
+  class GameScene extends Phaser.Scene {
+    constructor() {
+      super('GameScene');
+      this.JUMP_V = -550;
+      this.MOVE_SPEED = 250;
+      this.COYOTE = 100;
+      this.BUFFER = 120;
+      this.CUT_MULT = 0.45;
       this.lastGrounded = -1e9;
-      this.dustEmitter.emitParticleAt(this.player.x, this.player.y + 30, 5);
+      this.lastJumpPress = -1e9;
+      this.isDead = false;
+      this.isPaused = false;
+      this.score = 0;
+      this.coinCount = 0;
+      this.spawnPoint = { x: 100, y: 450 };
     }
-    
-    const isJumping = this.jumpKey.isDown || this.isJumpDown;
-    if (body.velocity.y < 0 && !isJumping) { 
-        body.velocity.y *= this.CUT_MULT; 
-    }
-    
-    if (!body.blocked.down) {
-      this.playerSprite.setAngle(body.velocity.y < 0 ? -5 : 10);
-      if (Math.abs(body.velocity.y) > 200) { this.trailEmitter.emitParticleAt(this.player.x, this.player.y); }
-    } else { 
-        this.playerSprite.setAngle(0); 
-    }
-  }
 
-  collectCoin(player, coin) {
-    coin.destroy();
-    this.coinCount++;
-    this.score += 100;
-    this.coinText.setText('COINS: ' + this.coinCount);
-    this.scoreText.setText('SCORE: ' + this.score);
-    this.dustEmitter.emitParticleAt(coin.x, coin.y, 8);
-  }
-
-  die() {
-    if (this.isDead) return;
-    this.isDead = true;
-    this.cameras.main.shake(120, 0.008);
-    this.playerSprite.setVisible(false);
-    this.dustEmitter.emitParticleAt(this.player.x, this.player.y, 25);
-    this.player.body.setVelocity(0, 0);
-    
-    this.time.delayedCall(500, () => {
-        this.scene.start('GameOverScene', { finalScore: this.score, coins: this.coinCount });
-    });
-  }
-}
-
-// ==========================================
-// SCENE 3: GAME OVER
-// ==========================================
-class GameOverScene extends Phaser.Scene {
-    constructor() { super('GameOverScene'); }
-    init(data) {
-        this.finalScore = data.finalScore || 0;
-        this.finalCoins = data.coins || 0;
+    preload() {
+      // Keep all original asset names and paths.
+      this.load.image('player', 'assets/player.png');
+      this.load.image('coin', 'assets/coin.png');
+      this.load.image('saw', 'assets/saw_blade.png');
+      this.load.image('spikes', 'assets/spikes.png');
+      this.load.image('platform', 'assets/platform_tile.png');
+      this.load.image('bg_sky', 'assets/bg_sky.png');
+      this.load.image('bg_far', 'assets/bg_city_far.png');
+      this.load.image('bg_near', 'assets/bg_city_near.png');
     }
+
     create() {
-        this.add.rectangle(400, 300, 800, 600, 0x000000, 0.8);
-        this.add.text(400, 150, 'GAME OVER', { fontSize: '64px', color: '#ff3355', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 8 }).setOrigin(0.5);
-        this.add.text(400, 280, 'SCORE: ' + this.finalScore, { fontSize: '40px', color: '#00ffcc', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
-        this.add.text(400, 340, 'COINS: ' + this.finalCoins, { fontSize: '32px', color: '#ffd700', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
+      this.isDead = false;
+      this.isPaused = false;
+      this.score = 0;
+      this.coinCount = 0;
+      this.dailyChallenge = todaysChallenge();
+      this.dailyChallengeAwarded = false;
+      this.lastGrounded = -1e9;
+      this.lastJumpPress = -1e9;
 
-        const restartBtn = this.add.rectangle(400, 480, 300, 60, 0x00ffcc).setInteractive({ useHandCursor: true });
-        this.add.text(400, 480, 'TRY AGAIN', { fontSize: '24px', color: '#000', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
-        restartBtn.on('pointerdown', () => { this.scene.start('MenuScene'); });
+      this.input.addPointer(2);
+      this.cameras.main.setBackgroundColor('#07111f');
+
+      // Parallax background.
+      this.add.image(400, 300, 'bg_sky').setDisplaySize(800, 600).setScrollFactor(0).setDepth(-3);
+      this.bgFar = this.add.tileSprite(0, 300, 800, 600, 'bg_far')
+        .setOrigin(0, .5).setScrollFactor(0).setDepth(-2);
+      this.bgNear = this.add.tileSprite(0, 350, 800, 600, 'bg_near')
+        .setOrigin(0, .5).setScrollFactor(0).setDepth(-1);
+
+      // Player physics body and supplied visual sprite.
+      this.player = this.add.rectangle(this.spawnPoint.x, this.spawnPoint.y, 40, 70, 0xffffff, 0);
+      this.physics.add.existing(this.player);
+      this.player.body.setCollideWorldBounds(true);
+      this.player.body.setBoundsRectangle(new Phaser.Geom.Rectangle(0, 0, WORLD_W, WORLD_H));
+      this.player.body.setMaxVelocity(520, 1000);
+      this.player.body.setDragX(0);
+
+      this.playerSprite = this.add.sprite(this.spawnPoint.x, this.spawnPoint.y, 'player')
+        .setDepth(10);
+      if (this.playerSprite.height > 0) this.playerSprite.setScale(120 / this.playerSprite.height);
+
+      this.platforms = this.physics.add.staticGroup();
+      this.coins = this.physics.add.staticGroup();
+      this.hazards = this.physics.add.staticGroup();
+
+      this.physics.add.collider(this.player, this.platforms);
+      this.physics.add.overlap(this.player, this.coins, this.collectCoin, undefined, this);
+      this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
+
+      // Camera and world bounds.
+      this.physics.world.setBounds(0, 0, WORLD_W, WORLD_H);
+      this.cameras.main.setBounds(0, 0, WORLD_W, GAME_H);
+      this.cameras.main.startFollow(this.player, true, .12, .12);
+      this.cameras.main.setFollowOffset(-145, 0);
+
+      // ORIGINAL LEVEL DESIGN — positions and dimensions retained.
+      this.addPlatform(200, 580, 400, 60);
+      this.addCoin(460, 450);
+      this.addPlatform(670, 580, 300, 60);
+      this.addSaw(720, 540);
+      this.addPlatform(1140, 580, 400, 60);
+      this.addHazardSpikes(1040, 540, 40);
+      this.addCoin(1400, 450);
+      this.addPlatform(1710, 580, 500, 60);
+      this.addSaw(1560, 540);
+      this.addSaw(1750, 540);
+      this.addPlatform(2380, 580, 600, 60);
+      this.addHazardSpikes(2180, 540, 80);
+      this.addPlatform(3000, 500, 300, 30);
+      this.addCoin(3000, 400);
+      this.addCoin(3100, 400);
+      this.addSaw(3200, 460);
+      this.addPlatform(3500, 580, 500, 60);
+      this.addHazardSpikes(3400, 540, 60);
+      this.addHazardSpikes(3700, 540, 60);
+      this.addPlatform(4200, 450, 200, 30);
+      this.addPlatform(4600, 350, 200, 30);
+      this.addPlatform(5000, 580, 800, 60);
+      this.addCoin(4200, 350);
+      this.addCoin(4600, 250);
+      this.addSaw(4800, 540);
+      this.addSaw(5100, 540);
+      this.addSaw(5300, 540);
+      this.addPlatform(6000, 580, 1000, 60);
+      this.addHazardSpikes(6200, 540, 120);
+      this.addHazardSpikes(6500, 540, 120);
+      this.addHazardSpikes(6800, 540, 120);
+      this.addPlatform(7300, 500, 150, 30);
+      this.addPlatform(7600, 400, 150, 30);
+      this.addPlatform(7900, 300, 150, 30);
+      this.addPlatform(8300, 580, 1500, 60);
+      this.addSaw(8500, 540);
+      this.addSaw(8800, 540);
+
+      // EXTENDED ADVENTURE — additional route after the original level.
+      this.addCoin(9250, 450);
+      this.addPlatform(9500, 540, 300, 40);
+      this.addSaw(9580, 500);
+      this.addCoin(9700, 420);
+      this.addPlatform(10050, 470, 260, 35);
+      this.addCoin(10150, 370);
+      this.addHazardSpikes(10350, 430, 80);
+      this.addPlatform(10700, 580, 550, 60);
+      this.addSaw(10850, 540);
+      this.addCoin(11000, 450);
+      this.addCoin(11200, 450);
+      this.addPlatform(11500, 500, 300, 35);
+      this.addSaw(11600, 460);
+      this.addPlatform(11950, 400, 260, 35);
+      this.addCoin(12050, 300);
+      this.addHazardSpikes(12200, 540, 120);
+      this.addPlatform(12550, 580, 600, 60);
+      this.addSaw(12750, 540);
+      this.addSaw(13000, 540);
+      this.addCoin(13200, 450);
+      this.addPlatform(13450, 480, 300, 35);
+      this.addHazardSpikes(13650, 440, 80);
+      this.addPlatform(13900, 580, 550, 60);
+      this.addCoin(14100, 450);
+      this.addSaw(14250, 540);
+      this.addPlatform(14600, 500, 450, 40);
+      this.addCoin(14750, 390);
+      this.addPlatform(15050, 580, 800, 60);
+      this.addSaw(15200, 540);
+      this.addCoin(15400, 450);
+
+      this.setupControls();
+      this.createHUD();
+      this.createParticles();
+
+      // Keyboard.
+      this.cursors = this.input.keyboard.createCursorKeys();
+      this.keyA = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.A);
+      this.keyD = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.D);
+      this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+      this.input.keyboard.on('keydown-ESC', () => this.togglePause());
+      this.input.keyboard.on('keydown-P', () => this.togglePause());
+
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.releaseControls();
+        hideScreen(pauseScreen);
+      });
     }
-}
 
-const config = {
-  type: Phaser.AUTO,
-  parent: 'game-container',
-  width: 800,
-  height: 600,
-  backgroundColor: '#1a1a2e',
-  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
-  physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 1400 }, debug: false } },
-  scene: [MenuScene, GameScene, GameOverScene] 
-};
-new Phaser.Game(config);
+    createHUD() {
+      // Top glass panel, kept fixed to the camera.
+      this.hud = this.add.container(0, 0).setScrollFactor(0).setDepth(50);
+      const panel = this.add.rectangle(400, 39, 760, 58, 0x061625, .82)
+        .setStrokeStyle(1, 0x69d9d4, .28);
+      this.hud.add(panel);
+
+      this.hud.add(this.add.text(30, 39, 'ZIG', {
+        fontFamily: 'Arial, sans-serif', fontSize: '20px', fontStyle: '900',
+        color: '#f4f8fb'
+      }).setOrigin(0, .5));
+      this.hud.add(this.add.text(75, 39, 'PLAY', {
+        fontFamily: 'Arial, sans-serif', fontSize: '10px', fontStyle: 'bold',
+        color: '#45f0d0', letterSpacing: 2
+      }).setOrigin(0, .5));
+
+      this.scoreText = this.add.text(290, 39, 'SCORE  0', {
+        fontFamily: 'Arial, sans-serif', fontSize: '15px', fontStyle: 'bold',
+        color: '#eaf4fa'
+      }).setOrigin(.5);
+      this.coinText = this.add.text(485, 39, '◈  0', {
+        fontFamily: 'Arial, sans-serif', fontSize: '16px', fontStyle: 'bold',
+        color: '#ffd36b'
+      }).setOrigin(.5);
+      this.progressText = this.add.text(630, 39, '0%', {
+        fontFamily: 'Arial, sans-serif', fontSize: '13px', fontStyle: 'bold',
+        color: '#9fb8c9'
+      }).setOrigin(.5);
+      this.dailyText = this.add.text(400, 92, this.dailyChallenge.title + '  ·  ' + this.dailyChallenge.description, {
+        fontFamily: 'Arial, sans-serif', fontSize: '10px', fontStyle: 'bold',
+        color: '#d6e6ed', backgroundColor: '#071827', padding: { x: 10, y: 5 }
+      }).setOrigin(.5).setScrollFactor(0).setDepth(53);
+      this.hud.add([this.scoreText, this.coinText, this.progressText]);
+
+      const pauseBg = this.add.circle(755, 39, 21, 0x163448, .95)
+        .setStrokeStyle(1, 0x78dcd4, .45).setInteractive({ useHandCursor: true });
+      const pauseIcon = this.add.text(755, 39, 'Ⅱ', {
+        fontFamily: 'Arial, sans-serif', fontSize: '18px', fontStyle: 'bold', color: '#e9ffff'
+      }).setOrigin(.5);
+      this.hud.add([pauseBg, pauseIcon]);
+      pauseBg.on('pointerdown', () => this.togglePause());
+      pauseIcon.setInteractive().on('pointerdown', () => this.togglePause());
+
+      this.progressBarBg = this.add.rectangle(400, 76, 740, 3, 0x28465a, .9)
+        .setScrollFactor(0).setDepth(51);
+      this.progressBar = this.add.rectangle(30, 76, 0, 3, 0x45f0d0, 1)
+        .setOrigin(0, .5).setScrollFactor(0).setDepth(52);
+    }
+
+    setupControls() {
+      this.joystickX = 0;
+      this.isJumpDown = false;
+      this.joystickPointerId = null;
+      this.jumpPointerId = null;
+
+      // Left-side floating joystick: touch anywhere in the zone to engage.
+      this.joyBaseX = 105;
+      this.joyBaseY = 505;
+      this.joyRadius = 62;
+      this.joyBase = this.add.circle(this.joyBaseX, this.joyBaseY, this.joyRadius, 0x061522, .52)
+        .setStrokeStyle(2, 0x91b9c8, .58).setScrollFactor(0).setDepth(60);
+      this.add.circle(this.joyBaseX, this.joyBaseY, 43, 0x16364a, .34)
+        .setStrokeStyle(1, 0x6aa5b5, .22).setScrollFactor(0).setDepth(60);
+      this.thumb = this.add.circle(this.joyBaseX, this.joyBaseY, 27, 0x45f0d0, .92)
+        .setStrokeStyle(2, 0xc5fff5, .7).setScrollFactor(0).setDepth(61);
+
+      // Broad invisible interaction zone on the left lower quadrant.
+      this.joyZone = this.add.zone(0, 340, 310, 260).setOrigin(0)
+        .setScrollFactor(0).setDepth(59).setInteractive();
+      this.joyZone.on('pointerdown', (pointer) => {
+        if (this.joystickPointerId !== null || pointer.x > 320) return;
+        this.joystickPointerId = pointer.id;
+        this.updateJoystick(pointer);
+      });
+
+      // Right-side jump pad, with a large touch target.
+      this.jumpButton = this.add.circle(704, 500, 48, 0x0b3040, .82)
+        .setStrokeStyle(2, 0x45f0d0, .75).setScrollFactor(0).setDepth(60)
+        .setInteractive();
+      this.jumpButtonGlow = this.add.circle(704, 500, 39, 0x45f0d0, .10)
+        .setScrollFactor(0).setDepth(60);
+      this.jumpLabel = this.add.text(704, 500, '↑', {
+        fontFamily: 'Arial, sans-serif', fontSize: '34px', fontStyle: 'bold', color: '#eafffb'
+      }).setOrigin(.5).setScrollFactor(0).setDepth(61).setInteractive();
+
+      const pressJump = (pointer) => {
+        if (this.jumpPointerId !== null) return;
+        this.jumpPointerId = pointer.id;
+        this.isJumpDown = true;
+        this.lastJumpPress = this.time.now;
+        this.jumpButton.setFillStyle(0x1b6870, .98);
+        this.jumpButton.setStrokeStyle(3, 0x9affed, .95);
+        this.jumpButtonGlow.setAlpha(.28);
+      };
+      this.jumpButton.on('pointerdown', pressJump);
+      this.jumpLabel.on('pointerdown', pressJump);
+
+      this.input.on('pointermove', (pointer) => {
+        if (pointer.id === this.joystickPointerId) this.updateJoystick(pointer);
+      });
+      this.input.on('pointerup', (pointer) => this.releasePointer(pointer));
+      this.input.on('pointerupoutside', (pointer) => this.releasePointer(pointer));
+    }
+
+    updateJoystick(pointer) {
+      const dx = pointer.x - this.joyBaseX;
+      const dy = pointer.y - this.joyBaseY;
+      const distance = Math.hypot(dx, dy);
+      const max = this.joyRadius - 12;
+      const scale = distance > max ? max / distance : 1;
+      const clampedX = dx * scale;
+      const clampedY = dy * scale;
+      this.thumb.setPosition(this.joyBaseX + clampedX, this.joyBaseY + clampedY);
+      this.joystickX = Phaser.Math.Clamp(clampedX / max, -1, 1);
+    }
+
+    releasePointer(pointer) {
+      if (pointer.id === this.joystickPointerId) {
+        this.joystickPointerId = null;
+        this.joystickX = 0;
+        this.thumb.setPosition(this.joyBaseX, this.joyBaseY);
+      }
+      if (pointer.id === this.jumpPointerId) {
+        this.jumpPointerId = null;
+        this.isJumpDown = false;
+        this.jumpButton.setFillStyle(0x0b3040, .82);
+        this.jumpButton.setStrokeStyle(2, 0x45f0d0, .75);
+        this.jumpButtonGlow.setAlpha(.10);
+      }
+    }
+
+    releaseControls() {
+      this.joystickPointerId = null;
+      this.jumpPointerId = null;
+      this.joystickX = 0;
+      this.isJumpDown = false;
+    }
+
+    createParticles() {
+      this.dustEmitter = this.add.particles(0, 0, 'player', {
+        speed: { min: 20, max: 100 }, angle: { min: 190, max: 350 },
+        scale: { start: .12, end: 0 }, alpha: { start: .55, end: 0 },
+        lifespan: 320, quantity: 5, tint: 0xffffff
+      }).setDepth(5);
+      this.trailEmitter = this.add.particles(0, 0, 'player', {
+        speed: { min: 10, max: 50 }, angle: { min: 160, max: 200 },
+        scale: { start: .25, end: 0 }, alpha: { start: .4, end: 0 },
+        lifespan: 220, quantity: 1, tint: 0x45f0d0
+      }).setDepth(4);
+    }
+
+    addPlatform(x, y, w, h) {
+      const p = this.add.tileSprite(x, y, w, h, 'platform');
+      this.platforms.add(p);
+      p.refreshBody();
+    }
+
+    addSaw(x, y) {
+      const saw = this.add.sprite(x, y, 'saw');
+      if (saw.height > 0) saw.setScale(50 / saw.height);
+      this.physics.add.existing(saw, true);
+      saw.body.setSize(saw.displayWidth * .7, saw.displayHeight * .7);
+      this.hazards.add(saw);
+      this.tweens.add({ targets: saw, angle: 360, duration: 1500, repeat: -1, ease: 'Linear' });
+    }
+
+    addHazardSpikes(x, y, width) {
+      const count = Math.ceil(width / 40);
+      for (let i = 0; i < count; i++) {
+        const spike = this.add.sprite(x + (i * 40), y, 'spikes');
+        if (spike.height > 0) spike.setScale(40 / spike.height);
+        this.physics.add.existing(spike, true);
+        spike.body.setSize(spike.displayWidth * .6, spike.displayHeight * .6);
+        spike.body.setOffset(spike.displayWidth * .2, spike.displayHeight * .2);
+        this.hazards.add(spike);
+      }
+    }
+
+    addCoin(x, y) {
+      const coin = this.add.sprite(x, y, 'coin');
+      if (coin.height > 0) coin.setScale(40 / coin.height);
+      this.physics.add.existing(coin, true);
+      this.coins.add(coin);
+      this.tweens.add({
+        targets: coin, y: y - 10, duration: 1000, yoyo: true,
+        repeat: -1, ease: 'Sine.easeInOut'
+      });
+    }
+
+    setPaused(paused) {
+      if (this.isDead) return;
+      this.isPaused = paused;
+      if (paused) {
+        this.physics.world.pause();
+        this.tweens.pauseAll();
+        this.releaseControls();
+      } else {
+        this.physics.world.resume();
+        this.tweens.resumeAll();
+      }
+    }
+
+    togglePause() {
+      if (this.isDead) return;
+      this.setPaused(!this.isPaused);
+      if (this.isPaused) showScreen(pauseScreen);
+      else hideScreen(pauseScreen);
+    }
+
+    update(time) {
+      if (this.bgFar) this.bgFar.tilePositionX = this.cameras.main.scrollX * .1;
+      if (this.bgNear) this.bgNear.tilePositionX = this.cameras.main.scrollX * .3;
+      if (this.isDead || this.isPaused) return;
+
+      const body = this.player.body;
+      if (this.player.y > 720) {
+        this.die();
+        return;
+      }
+
+      let keyboardMove = 0;
+      if (this.cursors.left.isDown || this.keyA.isDown) keyboardMove = -1;
+      if (this.cursors.right.isDown || this.keyD.isDown) keyboardMove = 1;
+      const move = keyboardMove !== 0 ? keyboardMove : this.joystickX;
+      body.setVelocityX(move * this.MOVE_SPEED);
+
+      if (move < -.1) this.playerSprite.setFlipX(true);
+      else if (move > .1) this.playerSprite.setFlipX(false);
+
+      if (body.blocked.down || body.touching.down) this.lastGrounded = time;
+      if (Phaser.Input.Keyboard.JustDown(this.jumpKey)) this.lastJumpPress = time;
+
+      const grounded = time - this.lastGrounded <= this.COYOTE;
+      const buffered = time - this.lastJumpPress <= this.BUFFER;
+      if (grounded && buffered) {
+        body.setVelocityY(this.JUMP_V);
+        this.lastJumpPress = -1e9;
+        this.lastGrounded = -1e9;
+        this.dustEmitter.emitParticleAt(this.player.x, this.player.y + 30, 5);
+      }
+
+      const jumpHeld = this.jumpKey.isDown || this.isJumpDown;
+      if (body.velocity.y < 0 && !jumpHeld) body.velocity.y *= this.CUT_MULT;
+
+      this.playerSprite.setPosition(this.player.x, this.player.y);
+      if (!body.blocked.down && !body.touching.down) {
+        this.playerSprite.setAngle(body.velocity.y < 0 ? -5 : 10);
+        if (Math.abs(body.velocity.y) > 200) this.trailEmitter.emitParticleAt(this.player.x, this.player.y);
+      } else {
+        this.playerSprite.setAngle(0);
+      }
+
+      const progress = Phaser.Math.Clamp(this.player.x / 15000, 0, 1);
+      this.progressText.setText(Math.round(progress * 100) + '%');
+      this.progressBar.width = 740 * progress;
+      this.checkDailyChallenge();
+    }
+
+    checkDailyChallenge() {
+      if (this.dailyChallengeAwarded) return;
+      const challenge = this.dailyChallenge;
+      const completed =
+        (challenge.id === 'coins' && this.coinCount >= challenge.target) ||
+        (challenge.id === 'distance' && this.player.x >= challenge.target) ||
+        (challenge.id === 'score' && this.score >= challenge.target);
+      if (!completed) return;
+
+      this.dailyChallengeAwarded = true;
+      this.score += challenge.reward;
+      this.scoreText.setText('SCORE  ' + this.score);
+      this.dailyText.setText('DAILY COMPLETE  ·  +' + challenge.reward + ' BONUS POINTS');
+      this.dailyText.setColor('#45f0d0');
+
+      const today = utcDay();
+      const state = readDailyState();
+      if (state.completedDate !== today) {
+        const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+        state.streak = state.completedDate === yesterday ? Number(state.streak || 0) + 1 : 1;
+        state.completedDate = today;
+        state.totalCompleted = Number(state.totalCompleted || 0) + 1;
+        writeDailyState(state);
+      }
+      this.cameras.main.flash(180, 35, 240, 208, false);
+    }
+
+    collectCoin(player, coin) {
+      if (!coin.active || this.isDead) return;
+      const x = coin.x, y = coin.y;
+      coin.destroy();
+      this.coinCount++;
+      this.score += 100;
+      this.coinText.setText('◈  ' + this.coinCount);
+      this.scoreText.setText('SCORE  ' + this.score);
+      this.dustEmitter.emitParticleAt(x, y, 8);
+      this.checkDailyChallenge();
+    }
+
+    die() {
+      if (this.isDead) return;
+      this.isDead = true;
+      this.cameras.main.shake(140, .008);
+      this.playerSprite.setVisible(false);
+      this.dustEmitter.emitParticleAt(this.player.x, this.player.y, 25);
+      this.player.body.setVelocity(0, 0);
+      this.releaseControls();
+      this.time.delayedCall(500, () => {
+        document.getElementById('final-score').textContent = this.score.toLocaleString();
+        document.getElementById('final-coins').textContent = this.coinCount.toLocaleString();
+        showScreen(gameoverScreen);
+      });
+    }
+  }
+
+  const config = {
+    type: Phaser.AUTO,
+    parent: 'game-container',
+    width: GAME_W,
+    height: GAME_H,
+    backgroundColor: '#07111f',
+    pixelArt: true,
+    roundPixels: true,
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH,
+      width: GAME_W,
+      height: GAME_H
+    },
+    input: { activePointers: 3 },
+    physics: {
+      default: 'arcade',
+      arcade: { gravity: { x: 0, y: 1400 }, debug: false }
+    },
+    scene: [MenuScene, GameScene]
+  };
+
+  gameRef = new Phaser.Game(config);
+})();
 </script>
 </body>
 </html>
