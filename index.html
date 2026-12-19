@@ -1,694 +1,320 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#07111f">
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>ZIGPlay</title>
-<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 <style>
-*{box-sizing:border-box}
-html,body{
- margin:0;width:100%;height:100%;overflow:hidden;
- background:#07111f;touch-action:none;
- user-select:none;-webkit-user-select:none;
-}
-#game-container{
- position:fixed;inset:0;width:100%;height:100%;
- overflow:hidden;background:#07111f;
-}
-canvas{display:block}
-#overlay{
- position:fixed;inset:0;z-index:10;
- display:none;align-items:center;justify-content:center;
- padding:20px;background:rgba(3,10,19,.78);
- backdrop-filter:blur(12px);
- color:#f4f8fb;font-family:Arial,sans-serif;
-}
-#overlay.show{display:flex}
-.panel{
- width:min(92vw,440px);padding:28px;
- border:1px solid rgba(69,240,208,.35);
- border-radius:22px;text-align:center;
- background:linear-gradient(145deg,#122c42,#071522);
- box-shadow:0 20px 70px #0009;
-}
-.brand{color:#45f0d0;font-weight:900;letter-spacing:5px}
-h1{font-size:clamp(38px,9vw,64px);margin:16px 0 8px}
-p{color:#9bb0c1;line-height:1.6;font-size:14px}
-button{
- width:100%;height:54px;border:0;border-radius:13px;
- margin-top:10px;font-weight:900;letter-spacing:2px;
- font-size:14px;cursor:pointer;
-}
-.primary{background:linear-gradient(100deg,#62f3d5,#20c5d9);color:#06151a}
-.secondary{background:#ffffff12;border:1px solid #ffffff22;color:white}
-.stats{display:flex;gap:10px;margin:20px 0}
-.stat{flex:1;background:#ffffff0b;padding:15px;border-radius:12px}
-.stat small{display:block;color:#9bb0c1;font-size:10px;letter-spacing:2px}
-.stat strong{display:block;margin-top:8px;font-size:25px;color:#ffd36b}
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { 
+    width: 100%; height: 100%; background: #0f0f1a; overflow: hidden; 
+    font-family: monospace; touch-action: none; -webkit-user-select: none; user-select: none;
+  }
+  #game-container { 
+    position: absolute; top: 0; left: 0; width: 100vw; height: 100dvh; 
+    display: flex; justify-content: center; align-items: center; 
+  }
+  canvas { display: block; }
 </style>
+<script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
 <body>
 <div id="game-container"></div>
-
-<div id="overlay">
- <div class="panel">
-  <div class="brand">✦ ZIGPLAY</div>
-  <h1 id="overlay-title">PAUSED</h1>
-  <p id="overlay-message">Your run is waiting.</p>
-  <div class="stats" id="result-stats" style="display:none">
-   <div class="stat"><small>SCORE</small><strong id="result-score">0</strong></div>
-   <div class="stat"><small>COINS</small><strong id="result-coins">0</strong></div>
-  </div>
-  <button class="primary" id="main-action">RESUME</button>
-  <button class="secondary" id="second-action">RESTART</button>
-  <button class="secondary" id="third-action">MAIN MENU</button>
- </div>
-</div>
-
 <script>
-(() => {
-"use strict";
+// ==========================================
+// SCENE 1: THE FRONT DOOR (START MENU)
+// ==========================================
+class MenuScene extends Phaser.Scene {
+    constructor() { super('MenuScene'); }
 
-/*
- ZIGPLAY PHYSICS
- Gravity = 1400 units/s²
- Jump velocity = -650 units/s
- Maximum jump height = v² / (2g) = 150.9 units
- Same-height airtime = 2v / g = 0.929 seconds
- Same-height horizontal range = 250 × 0.929 = 232 units
+    create() {
+        // Background
+        this.add.image(400, 300, 'bg_sky').setScrollFactor(0);
+        this.add.tileSprite(0, 300, 800, 600, 'bg_far').setOrigin(0, 0.5).setScrollFactor(0.1);
+        this.add.tileSprite(0, 350, 800, 600, 'bg_near').setOrigin(0, 0.5).setScrollFactor(0.3);
 
- For a platform 80 units higher:
- Descending airtime ≈ 0.813 seconds
- Horizontal range ≈ 203 units
+        // Title
+        this.add.text(400, 150, 'ZIGPlay', { fontSize: '80px', color: '#00ffcc', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 8 }).setOrigin(0.5);
+        this.add.text(400, 220, 'High-Difficulty Skill Arcade', { fontSize: '20px', color: '#fff', fontFamily: 'monospace', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);
 
- For a platform 100 units higher:
- Descending airtime ≈ 0.734 seconds
- Horizontal range ≈ 184 units
+        // Monthly Bounty UI (From PDF Spec)
+        const box = this.add.rectangle(400, 350, 400, 100, 0x000000, 0.7).setStrokeStyle(4, 0xffd700);
+        this.add.text(400, 330, 'MONTHLY BOUNTY', { fontSize: '18px', color: '#aaa', fontFamily: 'monospace' }).setOrigin(0.5);
+        this.add.text(400, 370, '5,000 ZIG', { fontSize: '32px', color: '#ffd700', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
 
- We use intermediate platforms to keep difficult transitions fair.
-*/
+        // Start Button
+        const startBtn = this.add.rectangle(400, 480, 300, 60, 0x00ffcc).setInteractive({ useHandCursor: true });
+        this.add.text(400, 480, 'TAP TO PLAY', { fontSize: '24px', color: '#000', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
 
-const W=800,H=600;
-const WORLD_W=16000,WORLD_H=900;
-const GRAVITY=1400;
-const JUMP=-650;
-const SPEED=250;
-const PLAYER_W=40,PLAYER_H=70;
-const STORAGE_KEY="zigplay_daily_v2";
-
-const overlay=document.getElementById("overlay");
-const title=document.getElementById("overlay-title");
-const message=document.getElementById("overlay-message");
-const mainBtn=document.getElementById("main-action");
-const secondBtn=document.getElementById("second-action");
-const thirdBtn=document.getElementById("third-action");
-const resultStats=document.getElementById("result-stats");
-
-let game;
-let currentScene=null;
-
-function dailyDate(){
- return new Date().toISOString().slice(0,10);
-}
-function dayIndex(date){
- return Math.floor(Date.parse(date+"T00:00:00Z")/86400000);
-}
-const challenges=[
- {id:"coins",name:"COIN COLLECTOR",description:"Collect 5 coins in one run.",target:5,reward:250},
- {id:"distance",name:"GO THE DISTANCE",description:"Reach 12,000 distance.",target:12000,reward:300},
- {id:"score",name:"SCORE HUNTER",description:"Earn 500 points in one run.",target:500,reward:250}
-];
-function todayChallenge(){
- return challenges[((dayIndex(dailyDate())%challenges.length)+challenges.length)%challenges.length];
-}
-function dailyState(){
- try{return JSON.parse(localStorage.getItem(STORAGE_KEY)||"{}")}
- catch(e){return {}}
-}
-function saveDaily(data){
- try{localStorage.setItem(STORAGE_KEY,JSON.stringify(data))}
- catch(e){}
-}
-function showOverlay(mode,scene){
- currentScene=scene;
- overlay.classList.add("show");
- resultStats.style.display=mode==="over"?"flex":"none";
-
- if(mode==="pause"){
-  title.textContent="PAUSED";
-  message.textContent="Take a breath. Your run is waiting.";
-  mainBtn.textContent="RESUME";
-  secondBtn.textContent="RESTART";
-  thirdBtn.textContent="MAIN MENU";
- }else{
-  title.textContent="RUN ENDED";
-  message.textContent="Every attempt gets you closer. Try again.";
-  mainBtn.textContent="PLAY AGAIN";
-  secondBtn.textContent="MAIN MENU";
-  thirdBtn.style.display="none";
- }
-}
-function hideOverlay(){
- overlay.classList.remove("show");
- thirdBtn.style.display="block";
+        // Hover/Click Effects
+        startBtn.on('pointerover', () => startBtn.setFillStyle(0x00ccaa));
+        startBtn.on('pointerout', () => startBtn.setFillStyle(0x00ffcc));
+        startBtn.on('pointerdown', () => {
+            this.scene.start('GameScene');
+        });
+    }
 }
 
-mainBtn.onclick=()=>{
- if(title.textContent==="PAUSED"){
-  hideOverlay();
-  currentScene?.setPaused(false);
- }else{
-  hideOverlay();
-  game.scene.start("Game");
- }
+// ==========================================
+// SCENE 2: THE GAME
+// ==========================================
+class GameScene extends Phaser.Scene {
+  constructor() {
+    super('GameScene');
+    this.JUMP_V = -600;
+    this.COYOTE = 100;
+    this.BUFFER = 120;
+    this.CUT_MULT = 0.45;
+    this.lastGrounded = -1e9;
+    this.lastJumpPress = -1e9;
+    this.isDead = false;
+    this.score = 0;
+    this.coinCount = 0;
+    this.baseSpeed = 250; 
+    this.spawnPoint = { x: 100, y: 450 };
+  }
+
+  preload() {
+    this.load.image('player', 'assets/player.png');
+    this.load.image('coin', 'assets/coin.png');
+    this.load.image('saw', 'assets/saw_blade.png');
+    this.load.image('spikes', 'assets/spikes.png');
+    this.load.image('platform', 'assets/platform_tile.png');
+    this.load.image('bg_sky', 'assets/bg_sky.png');
+    this.load.image('bg_far', 'assets/bg_city_far.png');
+    this.load.image('bg_near', 'assets/bg_city_near.png');
+  }
+
+  create() {
+    this.isDead = false;
+    this.score = 0;
+    this.coinCount = 0;
+    
+    // Auto-transparent background
+    const originalTexture = this.textures.get('player').getSourceImage();
+    const canvas = document.createElement('canvas');
+    canvas.width = originalTexture.width;
+    canvas.height = originalTexture.height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(originalTexture, 0, 0);
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > 240 && data[i+1] > 240 && data[i+2] > 240) { data[i+3] = 0; }
+    }
+    ctx.putImageData(imageData, 0, 0);
+    this.textures.addCanvas('player_clean', canvas);
+
+    // Backgrounds
+    this.add.image(400, 300, 'bg_sky').setScrollFactor(0).setDepth(-3);
+    this.bgFar = this.add.tileSprite(0, 300, 800, 600, 'bg_far').setOrigin(0, 0.5).setScrollFactor(0.1).setDepth(-2);
+    this.bgNear = this.add.tileSprite(0, 350, 800, 600, 'bg_near').setOrigin(0, 0.5).setScrollFactor(0.3).setDepth(-1);
+
+    // Player
+    const pBody = this.add.rectangle(this.spawnPoint.x, this.spawnPoint.y, 40, 70, 0x000000, 0);
+    this.physics.add.existing(pBody);
+    this.player = pBody;
+    this.player.body.setCollideWorldBounds(true);
+    this.player.body.onWorldBounds = true;
+    this.physics.world.on('worldbounds', () => {
+        if (this.player.y > 550) this.die(); 
+    });
+    
+    this.playerSprite = this.add.sprite(this.spawnPoint.x, this.spawnPoint.y, 'player_clean');
+    const scale = 120 / this.playerSprite.height;
+    this.playerSprite.setScale(scale);
+    this.playerSprite.setDepth(10);
+
+    // Groups
+    this.platforms = this.physics.add.staticGroup();
+    this.coins = this.physics.add.staticGroup();
+    this.hazards = this.physics.add.staticGroup();
+
+    this.physics.add.collider(this.player, this.platforms);
+    this.physics.add.overlap(this.player, this.coins, this.collectCoin, undefined, this);
+    this.physics.add.overlap(this.player, this.hazards, this.die, undefined, this);
+
+    // Camera
+    this.physics.world.setBounds(0, 0, 5000, 600); 
+    this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+    this.cameras.main.setBounds(0, 0, 5000, 600);
+
+    // Level Layout
+    this.addPlatform(200, 580, 400, 60); 
+    this.addCoin(460, 450); 
+    this.addPlatform(670, 580, 300, 60); 
+    this.addSaw(720, 540); 
+    
+    this.addPlatform(1140, 580, 400, 60);
+    this.addHazardSpikes(1040, 540, 40); 
+    
+    this.addCoin(1400, 450); 
+    this.addPlatform(1710, 580, 500, 60);
+    this.addSaw(1560, 540);
+    this.addSaw(1750, 540); 
+    
+    this.addPlatform(2380, 580, 600, 60);
+    this.addHazardSpikes(2180, 540, 80);
+    this.addSaw(2400, 540);
+    this.addHazardSpikes(2600, 540, 120);
+
+    // Controls
+    this.jumpKey = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.isTouching = false;
+    this.game.canvas.addEventListener('touchstart', (e) => { e.preventDefault(); this.lastJumpPress = this.time.now; this.isTouching = true; }, { passive: false });
+    this.game.canvas.addEventListener('touchend', (e) => { e.preventDefault(); this.isTouching = false; }, { passive: false });
+    this.input.on('pointerdown', () => { this.lastJumpPress = this.time.now; });
+
+    // HUD
+    this.scoreText = this.add.text(20, 20, 'SCORE: 0', { fontSize: '32px', color: '#00ffcc', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setScrollFactor(0).setDepth(20);
+    this.coinText = this.add.text(20, 60, 'COINS: 0', { fontSize: '32px', color: '#ffd700', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 4 }).setScrollFactor(0).setDepth(20);
+    
+    // Particles
+    this.dustEmitter = this.add.particles(0, 0, 'player_clean', { speed: { min: 20, max: 100 }, angle: { min: 0, max: 360 }, scale: { start: 0.1, end: 0 }, alpha: { start: 0.5, end: 0 }, lifespan: 300, quantity: 5, tint: 0xffffff }).setDepth(5);
+    this.trailEmitter = this.add.particles(0, 0, 'player_clean', { speed: { min: 10, max: 50 }, angle: { min: 160, max: 200 }, scale: { start: 0.3, end: 0 }, alpha: { start: 0.4, end: 0 }, lifespan: 200, quantity: 1, tint: 0x00d4ff }).setDepth(4);
+  }
+
+  addPlatform(x, y, w, h) {
+    const p = this.add.tileSprite(x, y, w, h, 'platform');
+    this.platforms.add(p);
+  }
+  
+  addSaw(x, y) {
+    const saw = this.add.sprite(x, y, 'saw');
+    saw.setScale(50 / saw.height); 
+    this.physics.add.existing(saw, true);
+    saw.body.setSize(saw.width * 0.7, saw.height * 0.7); 
+    this.hazards.add(saw);
+    this.tweens.add({ targets: saw, angle: 360, duration: 1500, repeat: -1, ease: 'Linear' });
+  }
+  
+  addHazardSpikes(x, y, width) {
+    const count = Math.ceil(width / 40); 
+    for(let i=0; i<count; i++) {
+        const spike = this.add.sprite(x + (i*40), y, 'spikes');
+        spike.setScale(40 / spike.height); 
+        this.physics.add.existing(spike, true);
+        spike.body.setSize(spike.width * 0.6, spike.height * 0.6);
+        spike.body.setOffset(10, 10);
+        this.hazards.add(spike);
+    }
+  }
+  
+  addCoin(x, y) {
+    const c = this.add.sprite(x, y, 'coin');
+    c.setScale(40 / c.height); 
+    this.physics.add.existing(c, true);
+    this.coins.add(c);
+    this.tweens.add({ targets: c, y: y - 10, duration: 1000, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+  }
+
+  update(time) {
+    this.playerSprite.x = this.player.x;
+    this.playerSprite.y = this.player.y;
+    
+    if (this.bgFar) this.bgFar.tilePositionX = this.cameras.main.scrollX * 0.1;
+    if (this.bgNear) this.bgNear.tilePositionX = this.cameras.main.scrollX * 0.3;
+
+    if (this.isDead) return;
+    const body = this.player.body;
+
+    let currentSpeed = Math.min(this.baseSpeed + (this.player.x / 200), 400); 
+    
+    if (body.blocked.down) { 
+        body.setVelocityX(currentSpeed); 
+        this.lastGrounded = time; 
+    }
+    
+    if (Phaser.Input.Keyboard.JustDown(this.jumpKey)) { this.lastJumpPress = time; }
+
+    const grounded = time - this.lastGrounded <= this.COYOTE;
+    const buffered = time - this.lastJumpPress <= this.BUFFER;
+    
+    if (grounded && buffered) {
+      body.setVelocityY(this.JUMP_V);
+      this.lastJumpPress = -1e9;
+      this.lastGrounded = -1e9;
+      this.dustEmitter.emitParticleAt(this.player.x, this.player.y + 30, 5);
+    }
+    
+    const isJumping = this.jumpKey.isDown || this.isTouching;
+    if (body.velocity.y < 0 && !isJumping) { body.velocity.y *= this.CUT_MULT; }
+    
+    if (!body.blocked.down) {
+      this.playerSprite.setAngle(body.velocity.y < 0 ? -5 : 10);
+      if (Math.abs(body.velocity.y) > 200) { this.trailEmitter.emitParticleAt(this.player.x, this.player.y); }
+    } else { this.playerSprite.setAngle(0); }
+  }
+
+  collectCoin(player, coin) {
+    coin.destroy();
+    this.coinCount++;
+    this.score += 100;
+    this.coinText.setText('COINS: ' + this.coinCount);
+    this.scoreText.setText('SCORE: ' + this.score);
+    this.dustEmitter.emitParticleAt(coin.x, coin.y, 8);
+  }
+
+  die() {
+    if (this.isDead) return;
+    this.isDead = true;
+    this.cameras.main.shake(120, 0.008);
+    this.playerSprite.setVisible(false);
+    this.dustEmitter.emitParticleAt(this.player.x, this.player.y, 25);
+    this.player.body.setVelocity(0, 0);
+    
+    // BACK DOOR: Transition to Game Over Scene instead of restarting instantly
+    this.time.delayedCall(500, () => {
+        this.scene.start('GameOverScene', { finalScore: this.score, coins: this.coinCount });
+    });
+  }
+}
+
+// ==========================================
+// SCENE 3: THE BACK DOOR (GAME OVER)
+// ==========================================
+class GameOverScene extends Phaser.Scene {
+    constructor() { super('GameOverScene'); }
+
+    init(data) {
+        this.finalScore = data.finalScore || 0;
+        this.finalCoins = data.coins || 0;
+    }
+
+    create() {
+        this.add.rectangle(400, 300, 800, 600, 0x000000, 0.8);
+
+        this.add.text(400, 150, 'GAME OVER', { fontSize: '64px', color: '#ff3355', fontFamily: 'monospace', fontStyle: 'bold', stroke: '#000', strokeThickness: 8 }).setOrigin(0.5);
+        
+        this.add.text(400, 280, 'SCORE: ' + this.finalScore, { fontSize: '40px', color: '#00ffcc', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
+        this.add.text(400, 340, 'COINS: ' + this.finalCoins, { fontSize: '32px', color: '#ffd700', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
+
+        // Play Again Button
+        const restartBtn = this.add.rectangle(400, 480, 300, 60, 0x00ffcc).setInteractive({ useHandCursor: true });
+        this.add.text(400, 480, 'TRY AGAIN', { fontSize: '24px', color: '#000', fontFamily: 'monospace', fontStyle: 'bold' }).setOrigin(0.5);
+
+        restartBtn.on('pointerover', () => restartBtn.setFillStyle(0x00ccaa));
+        restartBtn.on('pointerout', () => restartBtn.setFillStyle(0x00ffcc));
+        restartBtn.on('pointerdown', () => {
+            this.scene.start('MenuScene');
+        });
+    }
+}
+
+// ==========================================
+// GAME CONFIGURATION
+// ==========================================
+const config = {
+  type: Phaser.AUTO,
+  parent: 'game-container',
+  width: 800,
+  height: 600,
+  backgroundColor: '#1a1a2e',
+  scale: { mode: Phaser.Scale.FIT, autoCenter: Phaser.Scale.CENTER_BOTH },
+  physics: { default: 'arcade', arcade: { gravity: { x: 0, y: 1400 }, debug: false } },
+  scene: [MenuScene, GameScene, GameOverScene] // Order matters: Menu loads first
 };
-secondBtn.onclick=()=>{
- hideOverlay();
- if(title.textContent==="PAUSED")game.scene.start("Game");
- else game.scene.start("Menu");
-};
-thirdBtn.onclick=()=>{
- hideOverlay();
- game.scene.start("Menu");
-};
-
-/* MENU */
-class Menu extends Phaser.Scene{
- constructor(){super("Menu")}
- preload(){
-  this.load.image("sky","assets/bg_sky.png");
-  this.load.image("far","assets/bg_city_far.png");
-  this.load.image("near","assets/bg_city_near.png");
- }
- create(){
-  const bg=this.add.image(400,300,"sky").setDisplaySize(800,600);
-  bg.setScrollFactor(0);
-  this.add.tileSprite(0,300,800,600,"far").setOrigin(0,.5).setScrollFactor(0);
-  this.add.tileSprite(0,350,800,600,"near").setOrigin(0,.5).setScrollFactor(0);
-  this.add.rectangle(400,300,800,600,0x061321,.43);
-
-  this.add.text(400,125,"ZIG",{fontSize:"82px",fontStyle:"bold",color:"#ffffff"}).setOrigin(.5);
-  this.add.text(400,195,"PLAY",{fontSize:"29px",fontStyle:"bold",color:"#45f0d0",letterSpacing:12}).setOrigin(.5);
-
-  this.add.rectangle(400,285,350,90,0x071827,.9).setStrokeStyle(1,0x45f0d0,.5);
-  this.add.text(400,260,"MONTHLY BOUNTY",{fontSize:"12px",color:"#9bb0c1",letterSpacing:3}).setOrigin(.5);
-  this.add.text(400,305,"5,000 ZIG",{fontSize:"32px",fontStyle:"bold",color:"#ffd36b"}).setOrigin(.5);
-
-  const challenge=todayChallenge();
-  const state=dailyState();
-  const complete=state.completedDate===dailyDate();
-  this.add.text(400,375,
-   complete?"DAILY CHALLENGE COMPLETE":
-   "TODAY: "+challenge.name,
-   {fontSize:"14px",fontStyle:"bold",color:"#45f0d0"}
-  ).setOrigin(.5);
-  this.add.text(400,402,
-   complete?"Well done. Come back whenever you like.":
-   challenge.description,
-   {fontSize:"12px",color:"#c1d2dc"}
-  ).setOrigin(.5);
-  this.add.text(400,427,
-   "STREAK: "+(state.streak||0)+" DAYS  •  BONUS: "+challenge.reward+" PTS",
-   {fontSize:"11px",color:"#ffd36b"}
-  ).setOrigin(.5);
-
-  const btn=this.add.rectangle(400,510,270,58,0x45f0d0).setInteractive();
-  this.add.text(400,510,"START RUN",{fontSize:"17px",fontStyle:"bold",color:"#06151a",letterSpacing:3}).setOrigin(.5);
-  btn.on("pointerdown",()=>this.scene.start("Game"));
-  this.add.text(400,570,"MOVE  •  JUMP  •  COLLECT  •  SURVIVE",
-   {fontSize:"10px",color:"#b3c8d5",letterSpacing:2}).setOrigin(.5);
- }
-}
-
-/* GAME */
-class Game extends Phaser.Scene{
- constructor(){super("Game")}
- preload(){
-  this.load.image("player","assets/player.png");
-  this.load.image("coin","assets/coin.png");
-  this.load.image("saw","assets/saw_blade.png");
-  this.load.image("spikes","assets/spikes.png");
-  this.load.image("platform","assets/platform_tile.png");
-  this.load.image("sky","assets/bg_sky.png");
-  this.load.image("far","assets/bg_city_far.png");
-  this.load.image("near","assets/bg_city_near.png");
- }
- create(){
-  currentScene=this;
-  this.score=0;
-  this.coinCount=0;
-  this.dead=false;
-  this.paused=false;
-  this.lastGround=-9999;
-  this.lastJump=-9999;
-  this.challenge=todayChallenge();
-  this.challengeDone=false;
-  this.lastDirection=1;
-
-  this.physics.world.gravity.y=GRAVITY;
-  this.physics.world.setBounds(0,0,WORLD_W,WORLD_H);
-
-  this.bg=this.add.image(400,300,"sky").setScrollFactor(0).setDepth(-5);
-  this.far=this.add.tileSprite(0,300,800,600,"far").setOrigin(0,.5).setScrollFactor(0).setDepth(-4);
-  this.near=this.add.tileSprite(0,350,800,600,"near").setOrigin(0,.5).setScrollFactor(0).setDepth(-3);
-
-  this.platforms=this.physics.add.staticGroup();
-  this.coins=this.physics.add.staticGroup();
-  this.hazards=this.physics.add.staticGroup();
-
-  this.player=this.add.rectangle(100,450,PLAYER_W,PLAYER_H,0xffffff,0);
-  this.physics.add.existing(this.player);
-  this.player.body.setSize(PLAYER_W,PLAYER_H);
-  this.player.body.setCollideWorldBounds(true);
-  this.player.body.setMaxVelocity(500,1100);
-  this.player.body.setDragX(0);
-
-  this.sprite=this.add.sprite(100,450,"player").setDepth(8);
-  if(this.sprite.height)this.sprite.setScale(120/this.sprite.height);
-
-  this.physics.add.collider(this.player,this.platforms);
-  this.physics.add.overlap(this.player,this.coins,this.collectCoin,null,this);
-  this.physics.add.overlap(this.player,this.hazards,this.die,null,this);
-
-  this.cameras.main.setBounds(0,0,WORLD_W,H);
-  this.cameras.main.startFollow(this.player,true,.12,.12);
-  this.cameras.main.setFollowOffset(-100,0);
-
-  this.buildLevel();
-  this.makeHUD();
-  this.makeControls();
-
-  this.keys=this.input.keyboard.createCursorKeys();
-  this.keyA=this.input.keyboard.addKey("A");
-  this.keyD=this.input.keyboard.addKey("D");
-  this.keySpace=this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-  this.input.keyboard.on("keydown-ESC",()=>this.togglePause());
-  this.input.keyboard.on("keydown-P",()=>this.togglePause());
-
-  this.scale.on("resize",this.resize,this);
-  this.resize({width:this.scale.width,height:this.scale.height});
-
-  this.events.once("shutdown",()=>{
-   this.releaseTouch();
-   hideOverlay();
-  });
- }
-
- platform(x,y,width,height=50){
-  const p=this.add.tileSprite(x,y,width,height,"platform");
-  this.platforms.add(p);
-  p.refreshBody();
-  return p;
- }
- coin(x,y){
-  const c=this.add.image(x,y,"coin");
-  if(c.height)c.setScale(40/c.height);
-  this.physics.add.existing(c,true);
-  this.coins.add(c);
-  this.tweens.add({targets:c,y:y-9,duration:850,yoyo:true,repeat:-1,ease:"Sine.easeInOut"});
- }
- saw(x,y){
-  const s=this.add.image(x,y,"saw");
-  if(s.height)s.setScale(50/s.height);
-  this.physics.add.existing(s,true);
-  s.body.setSize(s.displayWidth*.7,s.displayHeight*.7);
-  this.hazards.add(s);
-  this.tweens.add({targets:s,angle:360,duration:1500,repeat:-1});
- }
- spikes(x,y,width){
-  for(let i=0;i<Math.ceil(width/40);i++){
-   const s=this.add.image(x+i*40,y,"spikes");
-   if(s.height)s.setScale(40/s.height);
-   this.physics.add.existing(s,true);
-   s.body.setSize(s.displayWidth*.6,s.displayHeight*.6);
-   this.hazards.add(s);
-  }
- }
-
- buildLevel(){
-  // Original level platforms retained.
-  this.platform(200,580,400,60);
-  this.coin(460,450);
-  this.platform(670,580,300,60);
-  this.saw(720,540);
-  this.platform(1140,580,400,60);
-  this.spikes(1040,540,40);
-  this.coin(1400,450);
-  this.platform(1710,580,500,60);
-  this.saw(1560,540);
-  this.saw(1750,540);
-  this.platform(2380,580,600,60);
-  this.spikes(2180,540,80);
-  this.platform(3000,500,300,30);
-  this.coin(3000,400);
-  this.coin(3100,400);
-  this.saw(3200,460);
-  this.platform(3500,580,500,60);
-  this.spikes(3400,540,60);
-  this.spikes(3700,540,60);
-  this.platform(4200,450,200,30);
-  this.platform(4600,350,200,30);
-  this.platform(5000,580,800,60);
-  this.coin(4200,350);
-  this.coin(4600,250);
-  this.saw(4800,540);
-  this.saw(5100,540);
-  this.saw(5300,540);
-  this.platform(6000,580,1000,60);
-  this.spikes(6200,540,120);
-  this.spikes(6500,540,120);
-  this.spikes(6800,540,120);
-  this.platform(7300,500,150,30);
-  this.platform(7600,400,150,30);
-  this.platform(7900,300,150,30);
-  this.platform(8300,580,1500,60);
-  this.saw(8500,540);
-  this.saw(8800,540);
-
-  // Bridge platforms: added to make the original long jumps achievable.
-  this.platform(3925,500,150,30);
-  this.platform(4400,420,150,30);
-  this.platform(6750,500,180,30);
-  this.platform(7000,500,180,30);
-  this.platform(7150,500,150,30);
-  this.platform(7780,350,100,30);
-  this.platform(9200,520,180,30);
-
-  // Extended level.
-  this.coin(9250,450);
-  this.platform(9500,540,300,40);
-  this.saw(9580,500);
-  this.coin(9700,420);
-  this.platform(9800,510,180,30);
-  this.platform(10050,470,260,35);
-  this.coin(10150,370);
-  this.spikes(10350,430,80);
-  this.platform(10300,500,180,30);
-  this.platform(10700,580,550,60);
-  this.saw(10850,540);
-  this.coin(11000,450);
-  this.coin(11200,450);
-  this.platform(11150,530,220,30);
-  this.platform(11500,500,300,35);
-  this.saw(11600,460);
-  this.platform(11730,440,140,30);
-  this.platform(11950,400,260,35);
-  this.coin(12050,300);
-  this.spikes(12200,540,120);
-  this.platform(12550,580,600,60);
-  this.saw(12750,540);
-  this.saw(13000,540);
-  this.coin(13200,450);
-  this.platform(13000,520,180,30);
-  this.platform(13200,500,180,30);
-  this.platform(13450,480,300,35);
-  this.spikes(13650,440,80);
-  this.platform(13900,580,550,60);
-  this.coin(14100,450);
-  this.saw(14250,540);
-  this.platform(14275,520,160,30);
-  this.platform(14600,500,450,40);
-  this.coin(14750,390);
-  this.platform(15050,580,800,60);
-  this.saw(15200,540);
-  this.coin(15400,450);
- }
-
- makeHUD(){
-  this.hud=this.add.container(0,0).setScrollFactor(0).setDepth(50);
-  this.hudBg=this.add.rectangle(400,35,760,54,0x061625,.88).setStrokeStyle(1,0x45f0d0,.25);
-  this.hud.add(this.hudBg);
-  this.hud.add(this.add.text(28,35,"ZIG",{fontSize:"20px",fontStyle:"bold",color:"#ffffff"}).setOrigin(0,.5));
-  this.scoreText=this.add.text(245,35,"SCORE  0",{fontSize:"15px",fontStyle:"bold",color:"#ffffff"}).setOrigin(.5);
-  this.coinText=this.add.text(425,35,"◈  0",{fontSize:"16px",fontStyle:"bold",color:"#ffd36b"}).setOrigin(.5);
-  this.progressText=this.add.text(620,35,"0%",{fontSize:"13px",color:"#45f0d0"}).setOrigin(.5);
-  this.hud.add([this.scoreText,this.coinText,this.progressText]);
-
-  this.dailyText=this.add.text(400,75,this.challenge.name+"  ·  "+this.challenge.description,{
-   fontSize:"10px",color:"#e3f1f7",backgroundColor:"#071827",
-   padding:{x:8,y:5},align:"center"
-  }).setOrigin(.5).setScrollFactor(0).setDepth(52);
-
-  this.pauseBg=this.add.circle(755,35,20,0x163448).setStrokeStyle(1,0x45f0d0,.5)
-   .setInteractive().setScrollFactor(0).setDepth(55);
-  this.pauseText=this.add.text(755,35,"Ⅱ",{fontSize:"19px",color:"#ffffff"}).setOrigin(.5).setScrollFactor(0).setDepth(56);
-  this.pauseBg.on("pointerdown",()=>this.togglePause());
-  this.pauseText.setInteractive().on("pointerdown",()=>this.togglePause());
-
-  this.barBg=this.add.rectangle(400,67,740,3,0x29475a).setScrollFactor(0).setDepth(51);
-  this.bar=this.add.rectangle(30,67,0,3,0x45f0d0).setOrigin(0,.5).setScrollFactor(0).setDepth(52);
- }
-
- makeControls(){
-  this.joy=0;
-  this.joyPointer=null;
-  this.jumpPointer=null;
-  this.jumpHeld=false;
-  this.joyBase=this.add.circle(95,500,58,0x071827,.6).setStrokeStyle(2,0x8ac4d0,.5).setScrollFactor(0).setDepth(60);
-  this.joyThumb=this.add.circle(95,500,25,0x45f0d0,.9).setScrollFactor(0).setDepth(61);
-  this.jumpBg=this.add.circle(700,500,48,0x0b3040,.9).setStrokeStyle(2,0x45f0d0,.8).setScrollFactor(0).setDepth(60).setInteractive();
-  this.jumpLabel=this.add.text(700,500,"↑",{fontSize:"34px",fontStyle:"bold",color:"#ffffff"}).setOrigin(.5).setScrollFactor(0).setDepth(61).setInteractive();
-
-  this.joyZone=this.add.zone(0,120,300,480).setOrigin(0).setScrollFactor(0).setDepth(59).setInteractive();
-  this.joyZone.on("pointerdown",p=>{
-   if(this.joyPointer!==null||p.x>this.viewW*.48)return;
-   this.joyPointer=p.id;
-   this.moveJoy(p);
-  });
-  this.jumpBg.on("pointerdown",p=>this.pressJump(p));
-  this.jumpLabel.on("pointerdown",p=>this.pressJump(p));
-
-  this.input.on("pointermove",p=>{
-   if(p.id===this.joyPointer)this.moveJoy(p);
-  });
-  this.input.on("pointerup",p=>this.releasePointer(p));
-  this.input.on("pointerupoutside",p=>this.releasePointer(p));
- }
-
- resize(size){
-  const width=size.width||this.scale.width;
-  const height=size.height||this.scale.height;
-  this.viewW=width;
-  this.viewH=height;
-
-  // Fill the screen in either orientation.
-  // Vertical scale fills portrait height; horizontal scale fills landscape width.
-  const zoom=(height/width>1)?height/600:width/800;
-  this.cameras.main.setZoom(zoom);
-  this.cameras.main.setViewport(0,0,width,height);
-
-  const leftX=Math.max(76,width*.19);
-  const rightX=width-Math.max(76,width*.18);
-  const bottomY=height-105;
-
-  this.joyBase.setPosition(leftX,bottomY);
-  this.joyThumb.setPosition(leftX,bottomY);
-  this.joyZone.setPosition(0,height*.35);
-  this.joyZone.setSize(width*.48,height*.65);
-  this.jumpBg.setPosition(rightX,bottomY);
-  this.jumpLabel.setPosition(rightX,bottomY);
-  this.pauseBg.setPosition(width-34,35);
-  this.pauseText.setPosition(width-34,35);
-  this.hudBg.setPosition(width/2,35).setSize(width-20,54);
-  this.scoreText.setPosition(width*.31,35);
-  this.coinText.setPosition(width*.53,35);
-  this.progressText.setPosition(width*.77,35);
-  this.dailyText.setPosition(width/2,75);
-  this.barBg.setPosition(width/2,67).setSize(width-60,3);
-  this.bar.setPosition(30,67);
- }
-
- moveJoy(pointer){
-  const dx=pointer.x-this.joyBase.x;
-  const dy=pointer.y-this.joyBase.y;
-  const max=43;
-  const len=Math.hypot(dx,dy)||1;
-  const scale=Math.min(1,max/len);
-  this.joyThumb.setPosition(this.joyBase.x+dx*scale,this.joyBase.y+dy*scale);
-  this.joy=Phaser.Math.Clamp(dx/max,-1,1);
- }
- pressJump(pointer){
-  if(this.jumpPointer!==null)return;
-  this.jumpPointer=pointer.id;
-  this.jumpHeld=true;
-  this.lastJump=this.time.now;
-  this.jumpBg.setFillStyle(0x1b6870);
- }
- releasePointer(pointer){
-  if(pointer.id===this.joyPointer){
-   this.joyPointer=null;
-   this.joy=0;
-   this.joyThumb.setPosition(this.joyBase.x,this.joyBase.y);
-  }
-  if(pointer.id===this.jumpPointer){
-   this.jumpPointer=null;
-   this.jumpHeld=false;
-   this.jumpBg.setFillStyle(0x0b3040);
-  }
- }
- releaseTouch(){
-  this.joyPointer=null;this.jumpPointer=null;
-  this.joy=0;this.jumpHeld=false;
- }
-
- setPaused(value){
-  if(this.dead)return;
-  this.paused=value;
-  if(value){
-   this.physics.world.pause();
-   this.tweens.pauseAll();
-   this.releaseTouch();
-  }else{
-   this.physics.world.resume();
-   this.tweens.resumeAll();
-  }
- }
- togglePause(){
-  if(this.dead)return;
-  this.setPaused(!this.paused);
-  if(this.paused)showOverlay("pause",this);
-  else hideOverlay();
- }
-
- update(time,delta){
-  if(this.dead||this.paused)return;
-
-  this.far.tilePositionX=this.cameras.main.scrollX*.12;
-  this.near.tilePositionX=this.cameras.main.scrollX*.3;
-
-  const body=this.player.body;
-  let direction=this.joy;
-  if(this.keys.left.isDown||this.keyA.isDown)direction=-1;
-  if(this.keys.right.isDown||this.keyD.isDown)direction=1;
-  body.setVelocityX(direction*SPEED);
-
-  if(direction!==0)this.lastDirection=Math.sign(direction);
-  if(Phaser.Input.Keyboard.JustDown(this.keySpace))this.lastJump=time;
-
-  if(body.blocked.down||body.touching.down)this.lastGround=time;
-  const grounded=time-this.lastGround<110;
-  const buffered=time-this.lastJump<130;
-
-  if(grounded&&buffered){
-   body.setVelocityY(JUMP);
-   this.lastGround=-9999;
-   this.lastJump=-9999;
-  }
-
-  const held=this.jumpHeld||this.keySpace.isDown;
-  if(body.velocity.y<0&&!held)body.velocity.y*=.48;
-
-  // The single player image is animated with squash, stretch and tilt.
-  const running=Math.abs(body.velocity.x)>25;
-  const airborne=!body.blocked.down&&!body.touching.down;
-  const bob=running&&!airborne?Math.sin(time*.022)*3:0;
-  this.sprite.setPosition(this.player.x,this.player.y+bob);
-  this.sprite.setFlipX(this.lastDirection<0);
-  if(airborne){
-   this.sprite.setAngle(body.velocity.y<0?-7:9);
-   this.sprite.setScale(120/this.sprite.height*(body.velocity.y<0?1.04:.96),
-                        120/this.sprite.height*(body.velocity.y<0?.96:1.04));
-  }else{
-   this.sprite.setAngle(0);
-   const squash=running?1+Math.sin(time*.03)*.035:1;
-   this.sprite.setScale(120/this.sprite.height*squash,120/this.sprite.height/squash);
-  }
-
-  if(this.player.y>820)this.die();
-
-  const progress=Phaser.Math.Clamp(this.player.x/15000,0,1);
-  this.progressText.setText(Math.round(progress*100)+"%");
-  this.bar.width=(this.viewW-60)*progress;
-  this.checkChallenge();
- }
-
- collectCoin(player,coin){
-  if(!coin.active||this.dead)return;
-  const x=coin.x,y=coin.y;
-  coin.destroy();
-  this.coinCount++;
-  this.score+=100;
-  this.scoreText.setText("SCORE  "+this.score);
-  this.coinText.setText("◈  "+this.coinCount);
-  this.checkChallenge();
- }
-
- checkChallenge(){
-  if(this.challengeDone)return;
-  const c=this.challenge;
-  const done=(c.id==="coins"&&this.coinCount>=c.target)||
-   (c.id==="distance"&&this.player.x>=c.target)||
-   (c.id==="score"&&this.score>=c.target);
-  if(!done)return;
-
-  this.challengeDone=true;
-  this.score+=c.reward;
-  this.scoreText.setText("SCORE  "+this.score);
-  this.dailyText.setText("DAILY COMPLETE  ·  +"+c.reward+" BONUS");
-  this.dailyText.setColor("#45f0d0");
-
-  const today=dailyDate();
-  const state=dailyState();
-  if(state.completedDate!==today){
-   const yesterday=new Date(Date.now()-86400000).toISOString().slice(0,10);
-   state.streak=state.completedDate===yesterday?(state.streak||0)+1:1;
-   state.completedDate=today;
-   state.totalCompleted=(state.totalCompleted||0)+1;
-   saveDaily(state);
-  }
-  this.cameras.main.flash(180,30,230,190);
- }
-
- die(){
-  if(this.dead)return;
-  this.dead=true;
-  this.releaseTouch();
-  this.player.body.setVelocity(0,0);
-  this.sprite.setVisible(false);
-  this.cameras.main.shake(150,.008);
-  this.time.delayedCall(450,()=>{
-   document.getElementById("result-score").textContent=this.score.toLocaleString();
-   document.getElementById("result-coins").textContent=this.coinCount;
-   showOverlay("over",this);
-  });
- }
-}
-
-const config={
- type:Phaser.AUTO,
- parent:"game-container",
- backgroundColor:"#07111f",
- pixelArt:true,
- roundPixels:true,
- scale:{
-  mode:Phaser.Scale.RESIZE,
-  autoCenter:Phaser.Scale.CENTER_BOTH,
-  width:window.innerWidth,
-  height:window.innerHeight
- },
- input:{activePointers:3},
- physics:{
-  default:"arcade",
-  arcade:{gravity:{x:0,y:GRAVITY},debug:false}
- },
- scene:[Menu,Game]
-};
-
-game=new Phaser.Game(config);
-
-// Keep the Phaser viewport matched to browser rotation and resizing.
-window.addEventListener("resize",()=>{
- if(game)game.scale.resize(window.innerWidth,window.innerHeight);
-});
-window.addEventListener("orientationchange",()=>{
- setTimeout(()=>{
-  if(game)game.scale.resize(window.innerWidth,window.innerHeight);
- },150);
-});
-})();
+new Phaser.Game(config);
 </script>
 </body>
 </html>
