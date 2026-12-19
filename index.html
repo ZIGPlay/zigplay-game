@@ -14,12 +14,17 @@ canvas{display:block;width:100%!important;height:100%!important;touch-action:non
 #control-dock{
  position:absolute;left:0;right:0;bottom:0;height:112px;
  padding:8px max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
- display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:10px;align-items:center;
+ display:flex;justify-content:center;align-items:center;
  background:linear-gradient(180deg,#0b1b2b 0%,#06101c 100%);
  border-top:1px solid #29445c;z-index:1000;
 }
+.control-buttons{
+ width:min(100%,760px);display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+ gap:10px;align-items:center;
+}
 .touch-btn{
- min-width:0;height:68px;border:2px solid #7890a7;border-radius:14px;
+ width:100%;max-width:240px;min-width:0;height:68px;justify-self:center;
+ border:2px solid #7890a7;border-radius:14px;
  color:#fff;font:700 15px/1 monospace;letter-spacing:.4px;
  background:#20384f;box-shadow:0 4px 0 #0b1825,inset 0 1px 0 #ffffff22;
  touch-action:none;-webkit-tap-highlight-color:transparent;
@@ -32,19 +37,17 @@ canvas{display:block;width:100%!important;height:100%!important;touch-action:non
  #control-dock{height:82px;padding-top:5px;padding-bottom:max(5px,env(safe-area-inset-bottom))}
  .touch-btn{height:58px;font-size:14px}
 }
-@media (min-width:900px) and (pointer:fine){
- #game-stage{inset:0}
- #control-dock{display:none}
-}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
 </head>
 <body>
 <div id="game-stage"><div id="game-container"></div></div>
 <div id="control-dock" aria-label="Game controls">
- <button class="touch-btn" data-action="left" type="button">◀ BACK</button>
- <button class="touch-btn" data-action="right" type="button">FRONT ▶</button>
- <button class="touch-btn" data-action="jump" type="button">JUMP ⤴</button>
+ <div class="control-buttons">
+  <button class="touch-btn" data-action="left" type="button">◀ BACK</button>
+  <button class="touch-btn" data-action="right" type="button">FRONT ▶</button>
+  <button class="touch-btn" data-action="jump" type="button">JUMP ⤴</button>
+ </div>
 </div>
 <script>
 (() => {
