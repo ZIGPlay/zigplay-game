@@ -6,7 +6,7 @@
 <title>ZIGPlay — Daily Run</title>
 <style>
 *{box-sizing:border-box}html,body,#game-container{width:100%;height:100%;margin:0;overflow:hidden;background:#07101d}
-body{position:fixed;inset:0;touch-action:none;user-select:none;-webkit-user-select:none}
+body{position:fixed;inset:0;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 #game-container{position:absolute;inset:0}canvas{display:block;touch-action:none}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
@@ -66,7 +66,7 @@ class MenuScene extends Phaser.Scene{
   this.scale.on('resize',this.resize,this);this.resize();
  }
  resize(){
-  const c=uiCenter(this);this.cameras.main.setZoom(zoomFor(this));
+  this.cameras.main.setZoom(zoomFor(this));const c=uiCenter(this);
   this.bg.setPosition(c.x,c.y).setDisplaySize(c.w,c.h);
   this.shade.setPosition(c.x,c.y).setSize(c.w,c.h);
   this.title.setPosition(c.x,c.y-145);
@@ -85,13 +85,13 @@ class GameScene extends Phaser.Scene{
   this.save=readSave();this.dead=false;this.left=false;this.right=false;this.jumpHeld=false;this.jumpQueued=false;this.keyLeft=false;this.keyRight=false;this.keyJump=false;this.touchIds={left:new Set(),right:new Set(),jump:new Set()};
   this.lives=3;this.coins=0;this.score=0;this.checkpointIndex=0;this.lastGrounded=-9999;
   this.levelEnd=(PLATFORM_COUNT-1)*CENTER_STEP+PLATFORM_W/2+100;
-  this.physics.world.setBounds(0,0,this.levelEnd,680);
-  this.cameras.main.setBounds(0,0,this.levelEnd,680);
+  this.physics.world.setBounds(0,-350,this.levelEnd,1200);
+  this.cameras.main.setBounds(0,-350,this.levelEnd,1200);
   this.cameras.main.setZoom(zoomFor(this));
 
-  this.add.tileSprite(0,300,this.levelEnd+2200,600,'bg_sky').setOrigin(0,.5).setDepth(-30);
-  this.far=this.add.tileSprite(0,300,this.levelEnd+2200,600,'bg_far').setOrigin(0,.5).setScrollFactor(.12).setDepth(-20);
-  this.near=this.add.tileSprite(0,340,this.levelEnd+2200,600,'bg_near').setOrigin(0,.5).setScrollFactor(.28).setDepth(-10);
+  this.add.tileSprite(0,300,this.levelEnd+2200,1500,'bg_sky').setOrigin(0,.5).setDepth(-30);
+  this.far=this.add.tileSprite(0,300,this.levelEnd+2200,1500,'bg_far').setOrigin(0,.5).setScrollFactor(.12).setDepth(-20);
+  this.near=this.add.tileSprite(0,340,this.levelEnd+2200,1500,'bg_near').setOrigin(0,.5).setScrollFactor(.28).setDepth(-10);
 
   // Keep a separate body for accurate collisions; sync the artwork each frame.
   this.player=this.add.rectangle(150,495,38,66,0xffffff,0);
@@ -110,8 +110,9 @@ class GameScene extends Phaser.Scene{
   this.physics.add.overlap(this.player,this.coinsGroup,this.collectCoin,null,this);
   this.physics.add.overlap(this.player,this.hazards,this.hitHazard,null,this);
 
-  this.cameras.main.startFollow(this.player,true,.14,.10);
-  this.cameras.main.setDeadzone(150,90);
+  this.cameras.main.startFollow(this.player,true,.18,.18);
+  this.cameras.main.setDeadzone(0,0);
+  this.cameras.main.setFollowOffset(0,0);
 
   this.hud=this.add.text(14,12,'SCORE 0',{fontFamily:'monospace',fontSize:'22px',fontStyle:'bold',color:'#00f2c8',stroke:'#00131d',strokeThickness:5}).setScrollFactor(0).setDepth(80);
   this.coinHud=this.add.text(14,42,'COINS 0 / 10',{fontFamily:'monospace',fontSize:'18px',fontStyle:'bold',color:'#ffd65a',stroke:'#00131d',strokeThickness:4}).setScrollFactor(0).setDepth(80);
@@ -122,9 +123,13 @@ class GameScene extends Phaser.Scene{
   this.pauseBtn.on('pointerdown',()=>this.togglePause());
 
   this.controls={};
-  this.controls.back=this.makeControl(0,0,'◀  BACK',0x253b55);
-  this.controls.front=this.makeControl(0,0,'FRONT  ▶',0x087f73);
-  this.controls.jump=this.makeControl(0,0,'JUMP  ⤴',0x00d7b2);
+  this.controls.back=this.makeControl(0,0,'◀ BACK',0x253b55);
+  this.controls.front=this.makeControl(0,0,'FRONT ▶',0x087f73);
+  this.controls.jump=this.makeControl(0,0,'JUMP ⤴',0x00d7b2);
+  this.desktopHint=this.add.text(0,0,'MOVE:  A / ←   D / →       JUMP: SPACE',{
+    fontFamily:'monospace',fontSize:'15px',fontStyle:'bold',color:'#ffffff',
+    backgroundColor:'#07101dcc',padding:{x:12,y:8}
+  }).setOrigin(.5).setScrollFactor(0).setDepth(100);
   this.bindHold(this.controls.back, 'left');
   this.bindHold(this.controls.front,'right');
   this.bindHold(this.controls.jump,'jump');
